@@ -2,7 +2,7 @@ from __future__ import annotations
 import hashlib, json
 from collections import Counter
 from biored.data import Relation
-from biored.eval import NOVELTY, REL_TYPES                      
+from biored.eval import NOVELTY, REL_TYPES                      # changed: same labels as validate_preds
 
 SCHEMA = {
     "type": "object",
@@ -21,14 +21,14 @@ SCHEMA = {
 }
 
 def entity_table(doc, eligible: set[str]) -> str:
-    rows = [f"{eid}\t{e.type}\t" + " ; ".join(sorted({m.text for m in e.mentions}))   
+    rows = [f"{eid}\t{e.type}\t" + " ; ".join(sorted({m.text for m in e.mentions}))   # changed: tabs
             for eid, e in sorted(doc.entities.items()) if e.type in eligible]
     return "id\ttype\tmentions\n" + "\n".join(rows)
 
 def render_doc(doc, eligible: set[str], with_answer: bool = False) -> str:
     s = f"<abstract>\n{doc.text}\n</abstract>\n<entities>\n{entity_table(doc, eligible)}\n</entities>"
     if with_answer:
-        rels = sorted((r for r in doc.relations if r.e1 != r.e2),    
+        rels = sorted((r for r in doc.relations if r.e1 != r.e2),    # changed: no self-relations
                       key=lambda r: (r.type, r.key))
         ans = {"relations": [{"entity1_id": r.e1, "entity2_id": r.e2, "type": r.type, "novel": r.novel}
                              for r in rels]}
@@ -65,26 +65,42 @@ def build_params(arm: dict, doc, pool, system: str, eligible: set[str]) -> dict:
         params["thinking"] = arm["thinking"]
     return params
 
-def parse(message, doc, eligible: set[str]) -> tuple[list, dict]:
-    info = {"stop_reason": message.stop_reason, "usage": message.usage.model_dump()}
-    text = next((b.text for b in message.content if b.type == "text"), None)
+def parse_text(text, doc, eligible: set[str]) -> tuple[list, dict]:
+    """Phase 7: the parsing rules, shared by Claude (parse below) and the QLoRA model.
+
+    No usable JSON = a failed document; an unusable item = a dropped relation. For Claude's
+    schema-constrained output this behaves exactly like the Phase 5 parse. The extra guards
+    (relations not a list, an item that is not a dict of strings) only matter for free text."""
     try:
         items = json.loads(text)["relations"]
+        if not isinstance(items, list):
+            raise TypeError("relations is not a list")
     except (TypeError, ValueError, KeyError):
-        return [], {**info, "failed": True, "dropped": 0}
+        return [], {"failed": True, "dropped": 0}
     canon_t = {t.lower(): t for t in REL_TYPES}
     canon_n = {n.lower(): n for n in NOVELTY}
     out, seen, dropped = [], set(), 0
     for it in items:
-        a, b = it["entity1_id"].strip(), it["entity2_id"].strip()
-        t, n = canon_t.get(it["type"].strip().lower()), canon_n.get(it["novel"].strip().lower())
+        try:
+            a, b = it["entity1_id"].strip(), it["entity2_id"].strip()
+            t, n = canon_t.get(it["type"].strip().lower()), canon_n.get(it["novel"].strip().lower())
+        except (TypeError, KeyError, AttributeError):          # malformed item
+            dropped += 1
+            continue
         ok = a != b and t and n and all(x in doc.entities and doc.entities[x].type in eligible for x in (a, b))
         if not ok or tuple(sorted((a, b))) in seen:
             dropped += 1
             continue
         seen.add(tuple(sorted((a, b))))
         out.append(Relation(a, b, t, n))
-    return out, {**info, "failed": False, "dropped": dropped, "kept": len(out)}
+    return out, {"failed": False, "dropped": dropped, "kept": len(out)}
+
+def parse(message, doc, eligible: set[str]) -> tuple[list, dict]:
+    """Thin wrapper for API messages. Same return value as in Phase 5."""
+    info = {"stop_reason": message.stop_reason, "usage": message.usage.model_dump()}
+    text = next((b.text for b in message.content if b.type == "text"), None)
+    rels, result = parse_text(text, doc, eligible)
+    return rels, {**info, **result}
 
 def prompt_hash(system: str, arm: dict) -> str:
     blob = json.dumps({"system": system, "schema": SCHEMA, "arm": arm}, sort_keys=True)

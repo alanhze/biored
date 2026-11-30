@@ -118,6 +118,11 @@ if not args.skip_train:
                     logging_steps=5 if args.smoke else 10, save_strategy="no" if args.smoke else "epoch",
                     report_to="none", seed=args.seed)
     trainer = SFTTrainer(model=model, args=cfg, train_dataset=ds, peft_config=lora, processing_class=tok)
+    # TRL casts LoRA weights to bf16 for 4-bit models; fp16 training on a T4 needs them in fp32
+    # (the optimizer is created inside train(), so it picks up the fp32 weights)
+    for p in trainer.model.parameters():
+        if p.requires_grad:
+            p.data = p.data.float()
 
     # Training and inference must see the same text just before the JSON (incl. empty thinking tags)
     row = trainer.train_dataset[0]

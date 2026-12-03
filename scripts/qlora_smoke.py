@@ -44,28 +44,33 @@ if args.summary:
     ref = runs.get(smoke["reference"])
     if ref is None or not ref.get("passed"):
         sys.exit(f"reference {smoke['reference']} has no passing smoke run; run it first")
+    if "gen_s_per_token" not in ref:
+        sys.exit("smoke runs come from the old script (timed warm-up, per-abstract generation); rerun them")
     chosen = None
-    print(f"{'model':32s} load train gen  s/step  gen s/abstract  peak GB  slowdown  verdict")
+    nan = float("nan")
+    print(f"{'model':24s} load train gen  s/step  warm-up s  skipped  gen s/token  peak GB  slowdown  verdict")
     for c in smoke["candidates"]:
         m = runs.get(c["id"])
         if m is None:
-            print(f"{c['id']:32s} not run")
+            print(f"{c['id']:24s} not run")
             continue
         slow = max(m.get("s_per_step", math.inf) / ref["s_per_step"],
-                   m.get("gen_s_per_abstract", math.inf) / ref["gen_s_per_abstract"]) if m.get("passed") else math.inf
+                   m.get("gen_s_per_token", math.inf) / ref["gen_s_per_token"]) if m.get("passed") else math.inf
         ok = bool(m.get("passed")) and slow <= smoke["max_slowdown"]
         verdict = "chosen" if ok and chosen is None else ("pass" if ok else "fail")
         chosen = chosen or (c["id"] if ok else None)
-        print(f"{c['id']:32s} {int(m.get('load_ok', 0)):4d} {int(m.get('train_ok', 0)):5d} {int(m.get('gen_ok', 0)):3d}"
-              f"  {m.get('s_per_step', float('nan')):6.2f}  {m.get('gen_s_per_abstract', float('nan')):14.1f}"
-              f"  {m.get('peak_gb', float('nan')):7.1f}  {slow:8.2f}  {verdict}")
+        print(f"{c['id']:24s} {int(m.get('load_ok', 0)):4d} {int(m.get('train_ok', 0)):5d} {int(m.get('gen_ok', 0)):3d}"
+              f"  {m.get('s_per_step', nan):6.2f}  {m.get('warmup_s', nan):9.0f}  {int(m.get('nan_grad_steps', -1)):7d}"
+              f"  {m.get('gen_s_per_token', nan):11.3f}  {m.get('peak_gb', nan):7.1f}  {slow:8.2f}  {verdict}")
+    print("s/step excludes the first (warm-up) step; skipped = optimizer steps with a non-finite gradient norm "
+          "(fp16 loss-scale overflow; the step is skipped); gen s/token after one untimed warm-up generation")
     print(f"\nchosen: {chosen}  -> set `model:` in {args.config} and record the table in EVAL.md")
     sys.exit(0)
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from datasets import Dataset  # noqa: E402
-from transformers import set_seed  # noqa: E402
+from transformers import TrainerCallback, set_seed  # noqa: E402
 from trl import SFTTrainer  # noqa: E402
 
 from biored.data import allowed_type_pairs, load_config, load_splits  # noqa: E402
@@ -81,6 +86,24 @@ from biored.models.qlora import (  # noqa: E402
     upcast_trainable,
 )
 from biored.track import log_run  # noqa: E402
+
+
+class StepTimer(TrainerCallback):
+    """Wall time of each optimizer step (GPU synchronised)."""
+
+    def __init__(self):
+        self.times, self._t = [], 0.0
+
+    def on_step_begin(self, args, state, control, **kw):
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self._t = time.time()
+
+    def on_step_end(self, args, state, control, **kw):
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self.times.append(time.time() - self._t)
+
 
 model_id = args.model
 cand = next((c for c in smoke["candidates"] if c["id"] == model_id), {"id": model_id})
@@ -127,17 +150,23 @@ if metrics["load_ok"]:
         trainer = SFTTrainer(model=model, args=sargs, train_dataset=ds, peft_config=lora_config(cfg),
                              processing_class=tok)
         params["trainable_params"] = upcast_trainable(trainer.model)
-        t0 = time.time()
+        timer = StepTimer()
+        trainer.add_callback(timer)
         trainer.train()
         losses = [h["loss"] for h in trainer.state.log_history if "loss" in h]
+        norms = [float(h["grad_norm"]) for h in trainer.state.log_history if "grad_norm" in h]
         finite = all(math.isfinite(x) for x in losses)
         # A pretrained model starts far below random guessing (ln vocab); near it, the weights did not load
         loaded = losses[0] < 0.5 * math.log(len(tok))
         if not loaded:
             params["error"] = f"train: first loss {losses[0]:.2f} is near random guessing; weights not loaded?"
-        metrics.update(s_per_step=(time.time() - t0) / smoke["steps"], first_loss=losses[0],
-                       last_loss=losses[-1], train_ok=float(finite and loaded))
-        print(f"train: {metrics['s_per_step']:.2f} s/step, loss {losses[0]:.3f} -> {losses[-1]:.3f}")
+        # the first step carries one-time costs (kernel compilation); time the steady state after it
+        metrics.update(s_per_step=float(np.mean(timer.times[1:])), warmup_s=timer.times[0],
+                       nan_grad_steps=float(sum(not math.isfinite(x) for x in norms)),
+                       first_loss=losses[0], last_loss=losses[-1], train_ok=float(finite and loaded))
+        print(f"train: first step {timer.times[0]:.0f}s, then {metrics['s_per_step']:.2f} s/step; "
+              f"loss {losses[0]:.3f} -> {losses[-1]:.3f}; skipped (non-finite grad) steps "
+              f"{int(metrics['nan_grad_steps'])}/{len(norms)}")
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         params["error"] = f"train: {type(e).__name__}: {e}"[:300]
@@ -149,10 +178,17 @@ if metrics["train_ok"]:
         model.config.use_cache = True
         tok.padding_side = "left"
         stops = stop_token_ids(tok, examples[0]["end_text"])
-        times, parsed = [], []
+
+        def encode(d):
+            return tok(prompt_text(tok, d, eligible, system, kwargs), add_special_tokens=False,
+                       return_tensors="pt").to(model.device)
+
+        with torch.no_grad():  # untimed warm-up (kernel compilation)
+            model.generate(**encode(gen_docs[0]), max_new_tokens=16, do_sample=False, eos_token_id=stops,
+                           pad_token_id=tok.pad_token_id)
+        times, n_tok, parsed = [], [], []
         for d in gen_docs:
-            enc = tok(prompt_text(tok, d, eligible, system, kwargs), add_special_tokens=False,
-                      return_tensors="pt").to(model.device)
+            enc = encode(d)
             if gpu:
                 torch.cuda.synchronize()
             t0 = time.time()
@@ -162,13 +198,14 @@ if metrics["train_ok"]:
             if gpu:
                 torch.cuda.synchronize()
             times.append(time.time() - t0)
+            n_tok.append(len(out[0]) - enc["input_ids"].shape[1])
             text = tok.decode(out[0, enc["input_ids"].shape[1]:], skip_special_tokens=True)
             rels, info = parse_generation(text, d, eligible)
             parsed.append(not info["failed"])
-            print(f"generated {len(out[0]) - enc['input_ids'].shape[1]} tokens in {times[-1]:.1f}s, "
-                  f"parsed={not info['failed']}, kept={len(rels)}: {text[:160]!r}")
-        metrics.update(gen_s_per_abstract=float(np.mean(times)), parsed_share=float(np.mean(parsed)),
-                       gen_ok=float(len(times) == len(gen_docs)))
+            print(f"generated {n_tok[-1]} tokens in {times[-1]:.1f}s, parsed={not info['failed']} "
+                  f"(512-token smoke cap), kept={len(rels)}: {text[:160]!r}")
+        metrics.update(gen_s_per_token=sum(times) / sum(n_tok), gen_s_per_abstract=float(np.mean(times)),
+                       parsed_share=float(np.mean(parsed)), gen_ok=float(len(times) == len(gen_docs)))
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         params["error"] = f"generate: {type(e).__name__}: {e}"[:300]

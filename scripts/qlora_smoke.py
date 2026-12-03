@@ -93,7 +93,6 @@ splits = load_splits({s: paths[s] for s in ("train", "dev")})        # test is n
 train, dev = splits["train"], splits["dev"]
 eligible = {t for pair in allowed_type_pairs(train) for t in pair}
 system = Path(cfg["system_prompt"]).read_text(encoding="utf-8")
-docs = random.Random(0).sample(train, smoke["steps"])                # same 20 abstracts for every model
 gen_docs = sorted(dev, key=lambda d: d.pmid)[:2]
 
 metrics = {"load_ok": 0.0, "train_ok": 0.0, "gen_ok": 0.0, "passed": 0.0}
@@ -105,7 +104,12 @@ if gpu:
 try:  # 1. load in 4-bit, and check the chat template puts the JSON right after the prompt
     t0 = time.time()
     tok = load_tokenizer(model_id, trust)
-    examples = [to_example(d, eligible, system, tok, kwargs) for d in docs]
+    # the longest train example (does it fit in T4 memory?) + 19 random ones, the same for every model
+    every = [to_example(d, eligible, system, tok, kwargs) for d in train]
+    top = max(range(len(every)), key=lambda i: len(every[i]["input_ids"]))
+    rest = random.Random(0).sample([i for i in range(len(every)) if i != top], smoke["steps"] - 1)
+    examples = [every[top]] + [every[i] for i in rest]
+    params["longest_example_tokens"] = len(every[top]["input_ids"])
     model = load_model(model_id, quantize=True, trust_remote_code=trust)
     params["model_class"] = type(model).__name__
     metrics.update(load_ok=1.0, load_s=time.time() - t0)

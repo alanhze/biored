@@ -66,16 +66,17 @@ def build_params(arm: dict, doc, pool, system: str, eligible: set[str]) -> dict:
     return params
 
 def parse_text(text, doc, eligible: set[str]) -> tuple[list, dict]:
-    """Phase 7: the parsing rules, shared by Claude (parse below) and the QLoRA model.
+    """Answer text -> (relations, info). Shared by Claude (via parse) and the Phase 7 decoder.
 
-    No usable JSON = a failed document; an unusable item = a dropped relation. For Claude's
-    schema-constrained output this behaves exactly like the Phase 5 parse. The extra guards
-    (relations not a list, an item that is not a dict of strings) only matter for free text."""
+    failed: no usable JSON (None, cut off, not an object with a "relations" list); the document
+    scores as zero predictions. dropped: an item that names an unknown or ineligible ID, a self-pair,
+    an unknown label, a duplicate pair, or (decoder only; Claude's schema prevents it) a malformed item.
+    """
     try:
         items = json.loads(text)["relations"]
-        if not isinstance(items, list):
-            raise TypeError("relations is not a list")
     except (TypeError, ValueError, KeyError):
+        return [], {"failed": True, "dropped": 0}
+    if not isinstance(items, list):
         return [], {"failed": True, "dropped": 0}
     canon_t = {t.lower(): t for t in REL_TYPES}
     canon_n = {n.lower(): n for n in NOVELTY}
@@ -84,7 +85,7 @@ def parse_text(text, doc, eligible: set[str]) -> tuple[list, dict]:
         try:
             a, b = it["entity1_id"].strip(), it["entity2_id"].strip()
             t, n = canon_t.get(it["type"].strip().lower()), canon_n.get(it["novel"].strip().lower())
-        except (TypeError, KeyError, AttributeError):          # malformed item
+        except (TypeError, KeyError, AttributeError):
             dropped += 1
             continue
         ok = a != b and t and n and all(x in doc.entities and doc.entities[x].type in eligible for x in (a, b))
@@ -95,12 +96,13 @@ def parse_text(text, doc, eligible: set[str]) -> tuple[list, dict]:
         out.append(Relation(a, b, t, n))
     return out, {"failed": False, "dropped": dropped, "kept": len(out)}
 
+
 def parse(message, doc, eligible: set[str]) -> tuple[list, dict]:
-    """Thin wrapper for API messages. Same return value as in Phase 5."""
+    """Thin wrapper for API messages: first text block -> parse_text, plus stop reason and usage."""
     info = {"stop_reason": message.stop_reason, "usage": message.usage.model_dump()}
     text = next((b.text for b in message.content if b.type == "text"), None)
-    rels, result = parse_text(text, doc, eligible)
-    return rels, {**info, **result}
+    rels, res = parse_text(text, doc, eligible)
+    return rels, {**info, **res}
 
 def prompt_hash(system: str, arm: dict) -> str:
     blob = json.dumps({"system": system, "schema": SCHEMA, "arm": arm}, sort_keys=True)

@@ -149,3 +149,53 @@ Reading the numbers:
 - Seed 21's dev metrics were recomputed on CPU in full precision during the margin re-sweep
   (`scripts/resweep_margin.py`): pair+type F1 0.4716, against 0.4712 in fp16 on GPU.
 - The neg_keep 0.5 and 1.0 runs used the first margin sweep (-0.2..0.4) and were not re-swept.
+
+## QLoRA decoder ablation (Phase 7)
+
+**Model choice (smoke test, Kaggle T4, ____ 2026).** Candidates in preference order, fixed before the test:
+Qwen/Qwen3.5-2B, ____, Qwen/Qwen3-1.7B (reference and fallback). Rule: use the first candidate that loads in
+4-bit, runs 20 training steps with finite loss and generates an answer, and is at most 2x slower than
+Qwen3-1.7B per training step and per generated answer (`scripts/qlora_smoke.py --summary`).
+
+model                    load train gen  s/step  warm-up s  skipped  gen s/token  peak GB  slowdown  verdict
+Qwen/Qwen3.5-2B             1     1   1    2.44        294        7        0.111      4.3      0.89  chosen
+Qwen/Qwen3-1.7B             1     1   1    2.94          4        1        0.125      5.8      1.00  pass
+
+
+Chosen: **____**, because ____.
+
+**Setup.** `biored.models.qlora` (`scripts/train_qlora.py`, `scripts/eval_qlora.py`, `configs/qlora.yaml`).
+4-bit NF4 base (double quantization, float16 compute), LoRA r=16, alpha 32, dropout 0.05 on all linear
+layers; 3 epochs, 16 abstracts per optimizer step, learning rate 2e-4 (cosine, 5% warmup), fp16 on a
+Kaggle T4, seed 13. Trained on train only; the epoch was chosen on dev.
+
+Input: a short task card (`configs/qlora_system.md`) plus the abstract and entity table in the same
+format Claude sees, with no worked examples. Target: the gold JSON, relations sorted by type, then ID
+pair; self-relations left out (as in the Claude examples). Loss on the answer and its end-of-turn token
+only. The frozen Claude prompt was not used: the fine-tune learns the labels from 500 answers, and its
+~____ tokens would be paid on every training pass and every generation.
+
+Library versions: torch ____, transformers ____, peft ____, trl ____, bitsandbytes ____.
+
+Lengths: longest train example ____ tokens, max_length ____ (no example truncated); longest gold
+answer ____ tokens, max_new_tokens ____.
+
+Training and inference prompts were decoded and compared for train PMID ____ and dev PMID ____:
+identical, ending `<|im_start|>assistant\n<think>\n\n</think>\n\n`.
+
+**Dev results.** Greedy decoding, adapter merged into a float16 copy of the base, batches of 8.
+
+| Epoch | Pair+type F1 | Pair F1 | Type+novelty F1 | Failed docs | Dropped relations | Hit max_new_tokens |
+|---|---|---|---|---|---|---|
+| 1 | | | | | | |
+| 2 | | | | | | |
+| 3 | | | | | | |
+
+Best epoch: **____** (by dev pair+type F1). Predictions: `results/preds/qlora_dev_base_s13.jsonl`.
+
+**Cost column.** ____ T4 GPU-seconds per abstract: generation wall time for the 100 dev abstracts at
+batch 8, model loading excluded. The model is not deployed, so this is GPU time, not dollars.
+
+Reading the numbers (exploratory; dev CIs are about ±4–5 points):
+- Against the encoder (0.4704 ± 0.0052 dev pair+type F1, 3 seeds) and the Claude arms (`PROMPT_LOG.md`): ____
+- Failed documents: ____ (cut off at max_new_tokens / invalid JSON).

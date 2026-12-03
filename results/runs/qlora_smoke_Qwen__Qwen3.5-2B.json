@@ -1,0 +1,32 @@
+{
+  "name": "qlora_smoke_Qwen__Qwen3.5-2B",
+  "time": "2026-12-03T19:42:01",
+  "commit": "55c1adb",
+  "params": {
+    "model": "Qwen/Qwen3.5-2B",
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "steps": 20,
+    "split": "train+dev",
+    "longest_example_tokens": 3965,
+    "model_class": "Qwen3_5ForCausalLM",
+    "trainable_params": 16819200
+  },
+  "metrics": {
+    "load_ok": 1.0,
+    "train_ok": 1.0,
+    "gen_ok": 1.0,
+    "passed": 1.0,
+    "load_s": 62.40031456947327,
+    "s_per_step": 2.439252552233244,
+    "warmup_s": 294.34318351745605,
+    "nan_grad_steps": 7.0,
+    "first_loss": 0.2547696530818939,
+    "last_loss": 0.1455141007900238,
+    "gen_s_per_token": 0.11063354508951306,
+    "gen_s_per_abstract": 56.64437508583069,
+    "parsed_share": 0.0,
+    "peak_gb": 4.312485218048096
+  }
+}

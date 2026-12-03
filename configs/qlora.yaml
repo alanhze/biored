@@ -6,8 +6,8 @@ chat_template_kwargs: {enable_thinking: false}   # Qwen3 / Qwen3.5; use {} for a
 system_prompt: configs/qlora_system.md           # short task card; the fine-tune learns labels from train
 
 # Sequence lengths: run scripts/qlora_lengths.py and copy its suggestions here.
-max_length: 2048                   # no train example may exceed this (a cut answer teaches broken JSON)
-max_new_tokens: 1536               # longest train/dev answer x 1.5; a generation that hits it is a failed document
+max_length: 4096                   # no train example may exceed this (a cut answer teaches broken JSON)
+max_new_tokens: 6400               # longest train/dev answer x 1.5; a generation that hits it is a failed document
 
 # QLoRA (walkthrough settings)
 lora_r: 16

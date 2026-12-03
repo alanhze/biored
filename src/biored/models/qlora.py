@@ -1,106 +1,167 @@
-"""Phase 7: QLoRA decoder ablation. Prompt/answer formatting and generation, shared by
-scripts/train_qlora.py (dev) and the Phase 8 test run.
+"""Phase 7: QLoRA decoder ablation. A 1-2B open decoder learns to write the same JSON answer Claude writes.
 
-Walkthrough code with these changes for this repo:
-- the answer leaves out the relations parse_text() would drop (on train: the 4 self-relations),
-  the same rule render_doc() applies to Claude's worked examples;
-- every example carries chat_template_kwargs={"enable_thinking": False}, so TRL renders the
-  training prompt exactly like the inference prompt (TRL >= 0.20 reads this column);
-- answers are parsed with parse_text(), the rules used for Claude's output.
-torch is imported inside generate(), so this module imports without it (CI, tests).
+This module builds the training examples and parses generations. It imports no torch at module level,
+so its tests and scripts/qlora_lengths.py run in the Codespace; the loaders import torch when called.
+
+Training and inference see the same prompt text because both come from prompt_text(). to_example()
+also checks that the chat template puts nothing between that prompt and the JSON answer (for Qwen3
+that means the empty <think></think> block must already be in the prompt, i.e. enable_thinking=False).
+Examples are pre-tokenized with explicit labels (-100 on the prompt), so the loss is on the answer and
+its end-of-turn token only, whatever TRL version Kaggle installs.
 """
 from __future__ import annotations
 
 import json
-import time
 
 from biored.frontier.prompt import parse_text, render_doc
 
-CHAT_KWARGS = {"enable_thinking": False}
+INSTRUCTION = "Extract every relation for this abstract.\n\n"
 
 
-def target_relations(doc, eligible: set[str]) -> list:
-    """Gold relations the model is trained to write, in a fixed order (type, then pair)."""
-    def usable(eid):
-        return eid in doc.entities and doc.entities[eid].type in eligible
-    rels = [r for r in doc.relations if r.e1 != r.e2 and usable(r.e1) and usable(r.e2)]
+def answer_relations(doc, eligible: set[str]) -> list:
+    """Gold relations a pair-based model can express (two different listed, eligible entities),
+    in the order the Claude worked examples use: by type, then by ID pair."""
+    rels = [r for r in doc.relations
+            if r.e1 != r.e2 and all(x in doc.entities and doc.entities[x].type in eligible for x in (r.e1, r.e2))]
     return sorted(rels, key=lambda r: (r.type, r.key))
 
 
-def answer_text(doc, eligible: set[str]) -> str:
-    return json.dumps({"relations": [{"entity1_id": r.e1, "entity2_id": r.e2,
-                                      "type": r.type, "novel": r.novel}
-                                     for r in target_relations(doc, eligible)]})
+def answer_json(doc, eligible: set[str]) -> str:
+    """The target text. Same JSON layout as render_doc(..., with_answer=True)."""
+    return json.dumps({"relations": [{"entity1_id": r.e1, "entity2_id": r.e2, "type": r.type, "novel": r.novel}
+                                     for r in answer_relations(doc, eligible)]})
 
 
-def prompt_messages(doc, eligible: set[str], system: str) -> list[dict]:
-    """No few-shot examples: the fine-tune learns the format. An empty system means none."""
-    msgs = [{"role": "system", "content": system}] if system else []
-    return msgs + [{"role": "user", "content": render_doc(doc, eligible)}]
+def messages(doc, eligible: set[str], system: str) -> list[dict]:
+    return [{"role": "system", "content": system},
+            {"role": "user", "content": INSTRUCTION + render_doc(doc, eligible)}]
 
 
-def to_example(doc, eligible: set[str], system: str) -> dict:
-    return {"prompt": prompt_messages(doc, eligible, system),
-            "completion": [{"role": "assistant", "content": answer_text(doc, eligible)}],
-            "chat_template_kwargs": CHAT_KWARGS}
+def prompt_text(tok, doc, eligible: set[str], system: str, template_kwargs: dict) -> str:
+    """The exact text the model sees before its answer, in training and at inference."""
+    return tok.apply_chat_template(messages(doc, eligible, system), tokenize=False,
+                                   add_generation_prompt=True, **template_kwargs)
 
 
-def inference_text(tok, doc, eligible: set[str], system: str) -> str:
-    return tok.apply_chat_template(prompt_messages(doc, eligible, system), add_generation_prompt=True,
-                                   tokenize=False, **CHAT_KWARGS)
+def to_example(doc, eligible: set[str], system: str, tok, template_kwargs: dict) -> dict:
+    """Pre-tokenized training example: input_ids, labels (-100 on the prompt) and lengths."""
+    answer = answer_json(doc, eligible)
+    prompt = prompt_text(tok, doc, eligible, system, template_kwargs)
+    full = tok.apply_chat_template(messages(doc, eligible, system) + [{"role": "assistant", "content": answer}],
+                                   tokenize=False, **template_kwargs)
+    if not full.startswith(prompt):
+        raise ValueError("chat template renders the prompt differently with and without the answer; "
+                         f"prompt ends {prompt[-80:]!r}, full text has {full[len(prompt) - 80:len(prompt)]!r}")
+    completion = full[len(prompt):]
+    if not completion.startswith(answer):
+        raise ValueError(f"chat template inserts {completion[:completion.find('{')][:80]!r} before the JSON "
+                         "answer. For Qwen3/Qwen3.5 set chat_template_kwargs: {enable_thinking: false}.")
+    p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
+    c_ids = tok(completion, add_special_tokens=False)["input_ids"]
+    return {"pmid": doc.pmid, "input_ids": p_ids + c_ids, "labels": [-100] * len(p_ids) + c_ids,
+            "n_prompt": len(p_ids), "n_completion": len(c_ids), "end_text": completion[len(answer):]}
 
 
-def token_lengths(tok, docs, eligible: set[str], system: str) -> list[tuple[int, int]]:
-    """(prompt + answer tokens, answer tokens) per document, through the chat template."""
-    out = []
-    for d in docs:
-        ex = to_example(d, eligible, system)
-        full = tok.apply_chat_template(ex["prompt"] + ex["completion"], tokenize=False, **CHAT_KWARGS)
-        out.append((len(tok(full, add_special_tokens=False)["input_ids"]),
-                    len(tok(answer_text(d, eligible), add_special_tokens=False)["input_ids"])))
-    return out
+def boundary_report(tok, example: dict, inference_prompt: str) -> dict:
+    """Decode a training example's prompt part and an inference prompt for the same document,
+    and compare them. The Done-when check: they must be identical, including any thinking tags."""
+    train_prompt = tok.decode(example["input_ids"][:example["n_prompt"]], skip_special_tokens=False)
+    infer_prompt = tok.decode(tok(inference_prompt, add_special_tokens=False)["input_ids"],
+                              skip_special_tokens=False)
+    answer_start = tok.decode(example["input_ids"][example["n_prompt"]:][:12], skip_special_tokens=False)
+    return {"match": train_prompt == infer_prompt, "train_tail": train_prompt[-60:],
+            "inference_tail": infer_prompt[-60:], "answer_starts": answer_start}
 
 
-def generate(model, tok, docs, eligible: set[str], system: str, max_new_tokens: int,
-             batch_size: int = 8) -> tuple[dict, dict]:
-    """Greedy answers, parsed with Claude's rules. Returns ({pmid: [Relation]}, stats).
+def stop_token_ids(tok, end_text: str, extra=None) -> list[int]:
+    """End-of-turn token taken from the template's own suffix (e.g. <|im_end|>), plus eos."""
+    ids = list(extra or [])
+    first = tok(end_text, add_special_tokens=False)["input_ids"][:1]
+    for i in first + ([tok.eos_token_id] if tok.eos_token_id is not None else []):
+        if i not in ids:
+            ids.append(i)
+    return ids
 
-    stats["gpu_s_per_abstract"] is wall time inside generate() divided by the number of
-    abstracts, on one GPU with batches of `batch_size` (report the batch size with it)."""
+
+def clean_generation(text: str) -> str:
+    """Drop a thinking block if the model wrote one, and surrounding whitespace."""
+    return text.rsplit("</think>", 1)[-1].strip()
+
+
+def parse_generation(text: str, doc, eligible: set[str]) -> tuple[list, dict]:
+    """Same parsing rules as Claude's answers (biored.frontier.prompt.parse_text)."""
+    return parse_text(clean_generation(text), doc, eligible)
+
+
+# ---------------------------------------------------------------------------------------------
+# GPU-side helpers (import torch / transformers / peft / trl only when called)
+
+def load_tokenizer(model_id: str, trust_remote_code: bool = False):
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    return tok
+
+
+def load_model(model_id: str, quantize: bool, trust_remote_code: bool = False):
+    """quantize=True: 4-bit NF4 base for QLoRA training. False: float16, for merged inference.
+    T4 has no bfloat16, so everything that is not 4-bit is float16. Without CUDA (code checks
+    only) it loads float32 on CPU."""
     import torch
+    from transformers import AutoModelForCausalLM, BitsAndBytesConfig
+    if not torch.cuda.is_available():
+        return AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.float32,
+                                                    trust_remote_code=trust_remote_code)
+    kw = {"dtype": torch.float16, "device_map": {"": 0}, "trust_remote_code": trust_remote_code}
+    if quantize:
+        kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.float16, bnb_4bit_use_double_quant=True)
+    return AutoModelForCausalLM.from_pretrained(model_id, **kw)
 
-    def sync():
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
 
-    tok.padding_side = "left"
-    eos = model.generation_config.eos_token_id
-    eos = set(eos if isinstance(eos, list) else [eos]) | {tok.eos_token_id}
-    texts = {d.pmid: inference_text(tok, d, eligible, system) for d in docs}
-    order = sorted(docs, key=lambda d: len(texts[d.pmid]))            # similar lengths, less padding
-    pred, n = {}, {"failed": 0, "dropped": 0, "kept": 0, "hit_max": 0}
-    seconds = 0.0
-    model.eval()
-    for i in range(0, len(order), batch_size):
-        chunk = order[i:i + batch_size]
-        enc = tok([texts[d.pmid] for d in chunk], return_tensors="pt", padding=True,
-                  add_special_tokens=False).to(model.device)
-        sync()
-        t0 = time.perf_counter()
-        with torch.no_grad():
-            out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
-                                 use_cache=True, pad_token_id=tok.pad_token_id)
-        sync()
-        seconds += time.perf_counter() - t0
-        for d, ids in zip(chunk, out[:, enc["input_ids"].shape[1]:].tolist()):
-            n["hit_max"] += not (set(ids) & eos)                     # cut off: JSON is incomplete
-            text = tok.decode(ids, skip_special_tokens=True).split("</think>")[-1].strip()
-            rels, info = parse_text(text, d, eligible)
-            pred[d.pmid] = rels
-            n["failed"] += info["failed"]
-            n["dropped"] += info["dropped"]
-            n["kept"] += len(rels)
-    stats = {**n, "n_docs": len(docs), "gpu_seconds": seconds,
-             "gpu_s_per_abstract": seconds / max(len(docs), 1),
-             "batch_size": batch_size, "max_new_tokens": max_new_tokens}
-    return pred, stats
+def lora_config(cfg: dict):
+    from peft import LoraConfig
+    return LoraConfig(r=cfg["lora_r"], lora_alpha=cfg["lora_alpha"], lora_dropout=cfg["lora_dropout"],
+                      target_modules="all-linear", task_type="CAUSAL_LM")
+
+
+def sft_config(cfg: dict, output_dir: str, seed: int, **override):
+    """SFTConfig with the walkthrough's settings. TRL renames arguments between versions, so
+    unknown names fail here with a clear message instead of deep inside the trainer."""
+    import dataclasses
+
+    import torch
+    import trl
+    from trl import SFTConfig
+    names = {f.name for f in dataclasses.fields(SFTConfig)}
+    gpu = torch.cuda.is_available()
+    kw = dict(output_dir=output_dir, num_train_epochs=cfg["epochs"],
+              per_device_train_batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["grad_accum"],
+              learning_rate=cfg["lr"], lr_scheduler_type=cfg["scheduler"],
+              fp16=gpu, bf16=False, use_cpu=not gpu,                 # T4: float16, no bfloat16
+              gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
+              max_length=cfg["max_length"], logging_steps=cfg.get("logging_steps", 5),
+              save_strategy="epoch", report_to="none", seed=seed, data_seed=seed)
+    # transformers 5 dropped warmup_ratio; a float warmup_steps < 1 is now the ratio
+    kw["warmup_ratio" if "warmup_ratio" in names else "warmup_steps"] = cfg["warmup"]
+    kw.update(override)
+    unknown = sorted(set(kw) - names)
+    if unknown:
+        raise TypeError(f"SFTConfig in TRL {trl.__version__} has no {unknown}; check its docs and rename")
+    return SFTConfig(**kw)
+
+
+def upcast_trainable(model) -> int:
+    """Recent TRL stores the LoRA weights of a 4-bit model in bfloat16. The T4 trains in float16
+    with a gradient scaler, which wants float32 master weights, so cast them back. Call after
+    SFTTrainer(...) and before trainer.train(). Returns the number of trainable parameters."""
+    import torch
+    n = 0
+    for p in model.parameters():
+        if p.requires_grad:
+            if p.dtype != torch.float32:
+                p.data = p.data.float()
+            n += p.numel()
+    return n

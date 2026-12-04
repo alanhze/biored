@@ -54,6 +54,7 @@ cfg = yaml.safe_load(open(args.config))
 if args.epochs is not None:
     cfg["epochs"] = args.epochs
 kwargs = cfg.get("chat_template_kwargs") or {}
+order = cfg.get("answer_order", "type")       # round 2: "type" (round 1) or "text"
 trust = cfg.get("trust_remote_code", False)
 set_seed(args.seed)
 
@@ -67,7 +68,7 @@ system = Path(cfg["system_prompt"]).read_text(encoding="utf-8")
 tok = load_tokenizer(cfg["model"], trust)
 
 # 1. examples and the length check: a truncated answer would teach broken JSON
-examples = [to_example(d, eligible, system, tok, kwargs) for d in train]
+examples = [to_example(d, eligible, system, tok, kwargs, order) for d in train]
 lengths = [len(e["input_ids"]) for e in examples]
 over = [(e["pmid"], n) for e, n in zip(examples, lengths) if n > cfg["max_length"]]
 print(f"{len(examples)} train examples, tokens: max {max(lengths)}, mean {sum(lengths) / len(lengths):.0f}; "
@@ -78,7 +79,7 @@ if over:
 
 # 2. training text vs inference text, on a train and a dev document
 for d in (train[0], dev[0]):
-    rep = boundary_report(tok, to_example(d, eligible, system, tok, kwargs),
+    rep = boundary_report(tok, to_example(d, eligible, system, tok, kwargs, order),
                           prompt_text(tok, d, eligible, system, kwargs))
     print(f"PMID {d.pmid}: training prompt == inference prompt: {rep['match']}\n"
           f"  ends {rep['train_tail']!r}\n  answer starts {rep['answer_starts']!r}")
@@ -102,7 +103,7 @@ n_trainable = upcast_trainable(trainer.model)
 prepared = trainer.train_dataset
 for i in range(min(len(prepared), 8)):
     assert prepared[i]["labels"] == examples[i]["labels"], "TRL changed the labels; check the TRL version"
-print(f"model {cfg['model']} ({type(model).__name__}), trainable params {n_trainable:,}, "
+print(f"model {cfg['model']} ({type(model).__name__}), answer order {order}, trainable params {n_trainable:,}, "
       f"{len(examples)} examples x {cfg['epochs']} epochs, {cfg['batch_size'] * cfg['grad_accum']} per step")
 
 # 4. train; one checkpoint per epoch
@@ -118,7 +119,7 @@ if args.limit:
     raise SystemExit("smoke test, not logged")
 
 # 5. record what inference needs
-run_cfg = {**cfg, "seed": args.seed, "run": name, "eligible": sorted(eligible),
+run_cfg = {**cfg, "answer_order": order, "seed": args.seed, "run": name, "eligible": sorted(eligible),
            "system_sha256": hashlib.sha256(system.encode()).hexdigest()[:12],
            "stop_token_ids": stop_token_ids(tok, examples[0]["end_text"]),
            "checkpoints": {c: i + 1 for i, c in enumerate(ckpts)},          # checkpoint -> epoch

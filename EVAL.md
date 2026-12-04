@@ -228,3 +228,18 @@ generated tokens. The model is not deployed, so this is GPU time, not dollars.
   ineligible IDs, repeated pairs, self-pairs).
 - F1 was still rising at epoch 3. The epoch count was fixed at 3 before training, so whether more epochs help
   is left open. This is a single seed.
+
+### QLoRA round 2 (fixed before running)
+
+Dev diagnosis of round 1 (scripts/type_check.py): on gold pairs the model found, it gives the right
+type to 20% of Positive_Correlation relations (encoder seed 21: 78%, Claude haiku-on: 77%). 151 are
+labelled Association, 51 of them Chemical-Disease, where Association is 14% of train relations.
+F1 was still rising at epoch 3, after 96 optimizer steps.
+
+Two runs, seed 13, Qwen3.5-2B, everything else as in round 1:
+- A (configs/qlora_r2a.yaml): epochs 6, grad_accum 8 (about 4x the optimizer steps).
+- B (configs/qlora_r2b.yaml): as A, with each answer ordered by where its pair first appears in
+  the abstract instead of by type.
+Checkpoints for epochs 3-6 are scored on dev with the round-1 generation settings.
+The QLoRA system is the checkpoint with the best dev pair+type F1 across rounds 1 and 2; ties go
+to the earlier round, then the earlier epoch. No further rounds. Test is not touched.

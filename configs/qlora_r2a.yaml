@@ -1,0 +1,37 @@
+# configs/qlora.yaml: Phase 7 QLoRA decoder ablation. Choices are made on dev; see EVAL.md.
+tag: base                          # run-name tag
+model: Qwen/Qwen3.5-2B             # set to the smoke-test winner before training
+trust_remote_code: false
+chat_template_kwargs: {enable_thinking: false}   # Qwen3 / Qwen3.5; use {} for a model without a thinking switch
+system_prompt: configs/qlora_system.md           # short task card; the fine-tune learns labels from train
+
+# Sequence lengths: run scripts/qlora_lengths.py and copy its suggestions here.
+max_length: 4096                   # no train example may exceed this (a cut answer teaches broken JSON)
+max_new_tokens: 6400               # longest train/dev answer x 1.5; a generation that hits it is a failed document
+
+# QLoRA (walkthrough settings)
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+epochs: 6
+batch_size: 1
+grad_accum: 8
+lr: 2.0e-4
+scheduler: cosine
+warmup: 0.05
+logging_steps: 5
+
+# Inference (merged float16 model, greedy)
+gen_batch_size: 8
+
+# Smoke test, in preference order, fixed on 2026-12-03 before running it. The first candidate that passes
+# all three checks (loads in 4-bit; 20 training steps, including the longest train example, with finite
+# loss; generates an answer) and is at most max_slowdown x slower than the reference is used.
+# The reference is the fallback.
+smoke:
+  reference: Qwen/Qwen3-1.7B
+  max_slowdown: 2.0
+  steps: 20
+  candidates:
+    - {id: Qwen/Qwen3.5-2B, chat_template_kwargs: {enable_thinking: false}}
+    - {id: Qwen/Qwen3-1.7B, chat_template_kwargs: {enable_thinking: false}}

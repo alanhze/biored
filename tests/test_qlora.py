@@ -11,6 +11,7 @@ from biored.data import load_pubtator
 from biored.eval import validate_preds
 from biored.frontier.prompt import parse, parse_text
 from biored.models.qlora import (
+    ANSWER_ORDERS,
     answer_json,
     answer_relations,
     boundary_report,
@@ -170,3 +171,25 @@ def test_parse_wrapper_keeps_its_output(doc):
     refused = SimpleNamespace(stop_reason="refusal", usage=usage, content=[])
     assert parse(refused, doc, ELIGIBLE) == ([], {"stop_reason": "refusal", "usage": usage.model_dump(),
                                                    "failed": True, "dropped": 0})
+
+
+def test_text_order(doc):
+    # Aspirin (D001241) starts at 0, BRCA1 (672) at 12, cancer (D009369) at 21
+    by_type = answer_relations(doc, ELIGIBLE)
+    by_text = answer_relations(doc, ELIGIBLE, order="text")
+    assert [r.key for r in by_type] == [("672", "D009369"), ("D001241", "D009369")]
+    assert [r.key for r in by_text] == [("D001241", "D009369"), ("672", "D009369")]
+    assert as_set(by_text) == as_set(by_type)                      # same relations, other order
+    assert json.loads(answer_json(doc, ELIGIBLE, "text"))["relations"][0]["entity1_id"] == "D001241"
+    with pytest.raises(ValueError, match="answer order"):
+        answer_relations(doc, ELIGIBLE, order="random")
+    assert ANSWER_ORDERS == ("type", "text")
+
+
+def test_text_order_example_and_parse(doc):
+    tok = StubTokenizer()
+    ex = to_example(doc, ELIGIBLE, SYSTEM, tok, THINK_OFF, order="text")
+    assert tok.decode(ex["input_ids"][ex["n_prompt"]:]) == answer_json(doc, ELIGIBLE, "text") + "<|im_end|>\n"
+    assert ex["input_ids"][:ex["n_prompt"]] == to_example(doc, ELIGIBLE, SYSTEM, tok, THINK_OFF)["input_ids"][:ex["n_prompt"]]
+    _, info = parse_text(answer_json(doc, ELIGIBLE, "text"), doc, ELIGIBLE)
+    assert info == {"failed": False, "dropped": 0, "kept": 2}

@@ -18,18 +18,31 @@ from biored.frontier.prompt import parse_text, render_doc
 INSTRUCTION = "Extract every relation for this abstract.\n\n"
 
 
-def answer_relations(doc, eligible: set[str]) -> list:
-    """Gold relations a pair-based model can express (two different listed, eligible entities),
-    in the order the Claude worked examples use: by type, then by ID pair."""
+ANSWER_ORDERS = ("type", "text")
+
+
+def answer_relations(doc, eligible: set[str], order: str = "type") -> list:
+    """Gold relations a pair-based model can express (two different listed, eligible entities).
+
+    order="type": by type, then by ID pair, the order the Claude worked examples use (round 1).
+    order="text": by where the pair first appears in the abstract: the earlier of the two
+    entities' first mentions, then the later one, then the ID pair. Every relation's type is
+    then its own decision instead of following from its block in the list.
+    """
     rels = [r for r in doc.relations
             if r.e1 != r.e2 and all(x in doc.entities and doc.entities[x].type in eligible for x in (r.e1, r.e2))]
-    return sorted(rels, key=lambda r: (r.type, r.key))
+    if order == "type":
+        return sorted(rels, key=lambda r: (r.type, r.key))
+    if order == "text":
+        first = {i: min(m.start for m in e.mentions) for i, e in doc.entities.items() if e.mentions}
+        return sorted(rels, key=lambda r: (*sorted((first[r.e1], first[r.e2])), r.key))
+    raise ValueError(f"answer order {order!r}; use one of {ANSWER_ORDERS}")
 
 
-def answer_json(doc, eligible: set[str]) -> str:
+def answer_json(doc, eligible: set[str], order: str = "type") -> str:
     """The target text. Same JSON layout as render_doc(..., with_answer=True)."""
     return json.dumps({"relations": [{"entity1_id": r.e1, "entity2_id": r.e2, "type": r.type, "novel": r.novel}
-                                     for r in answer_relations(doc, eligible)]})
+                                     for r in answer_relations(doc, eligible, order)]})
 
 
 def messages(doc, eligible: set[str], system: str) -> list[dict]:
@@ -43,9 +56,9 @@ def prompt_text(tok, doc, eligible: set[str], system: str, template_kwargs: dict
                                    add_generation_prompt=True, **template_kwargs)
 
 
-def to_example(doc, eligible: set[str], system: str, tok, template_kwargs: dict) -> dict:
+def to_example(doc, eligible: set[str], system: str, tok, template_kwargs: dict, order: str = "type") -> dict:
     """Pre-tokenized training example: input_ids, labels (-100 on the prompt) and lengths."""
-    answer = answer_json(doc, eligible)
+    answer = answer_json(doc, eligible, order)
     prompt = prompt_text(tok, doc, eligible, system, template_kwargs)
     full = tok.apply_chat_template(messages(doc, eligible, system) + [{"role": "assistant", "content": answer}],
                                    tokenize=False, **template_kwargs)

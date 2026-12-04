@@ -1,0 +1,45 @@
+{
+  "name": "qlora_train_base_s13",
+  "time": "2026-12-04T00:56:16",
+  "commit": "01a4885",
+  "params": {
+    "tag": "base",
+    "model": "Qwen/Qwen3.5-2B",
+    "trust_remote_code": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "system_prompt": "configs/qlora_system.md",
+    "max_length": 4096,
+    "max_new_tokens": 6400,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "epochs": 3,
+    "batch_size": 1,
+    "grad_accum": 16,
+    "lr": 0.0002,
+    "scheduler": "cosine",
+    "warmup": 0.05,
+    "logging_steps": 5,
+    "gen_batch_size": 8,
+    "seed": 13,
+    "run": "qlora_base_s13",
+    "system_sha256": "60694c9f53aa",
+    "stop_token_ids": [
+      248046
+    ],
+    "train_max_tokens": 3965,
+    "train_answer_max_tokens": 2604,
+    "split": "train"
+  },
+  "metrics": {
+    "train_minutes": 51.426886947949725,
+    "first_loss": 0.1420297622680664,
+    "last_loss": 0.05553761124610901,
+    "steps": 96,
+    "trainable_params": 16819200,
+    "train_max_tokens": 3965,
+    "peak_gb": 4.373594284057617
+  }
+}

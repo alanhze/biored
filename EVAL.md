@@ -152,50 +152,79 @@ Reading the numbers:
 
 ## QLoRA decoder ablation (Phase 7)
 
-**Model choice (smoke test, Kaggle T4, ____ 2026).** Candidates in preference order, fixed before the test:
-Qwen/Qwen3.5-2B, ____, Qwen/Qwen3-1.7B (reference and fallback). Rule: use the first candidate that loads in
-4-bit, runs 20 training steps with finite loss and generates an answer, and is at most 2x slower than
-Qwen3-1.7B per training step and per generated answer (`scripts/qlora_smoke.py --summary`).
+**Model choice (smoke test, Kaggle T4, 3 Dec 2026).** Candidates in preference order, fixed before the
+test: Qwen/Qwen3.5-2B, then Qwen/Qwen3-1.7B (reference and fallback), both Apache-2.0. A newer-model search
+found nothing else in the 1–2B, Apache/MIT range worth adding. Rule: use the first candidate that loads in
+4-bit, runs 20 training steps with finite loss, generates an answer, and is at most 2x slower than
+Qwen3-1.7B per training step and per generated token. The 20 steps include the longest train example
+(~3,960 tokens), so memory was tested.
 
-model                    load train gen  s/step  warm-up s  skipped  gen s/token  peak GB  slowdown  verdict
-Qwen/Qwen3.5-2B             1     1   1    2.44        294        7        0.111      4.3      0.89  chosen
-Qwen/Qwen3-1.7B             1     1   1    2.94          4        1        0.125      5.8      1.00  pass
+| Model | Loads | Trains | Generates | s/step | Warm-up step | Skipped steps | Gen s/token | Peak GB | Slowdown | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen/Qwen3.5-2B | yes | yes | yes | 2.44 | 294 s | 7/20 | 0.111 | 4.3 | 0.89 | **chosen** |
+| Qwen/Qwen3-1.7B | yes | yes | yes | 2.94 | 4 s | 1/20 | 0.125 | 5.8 | 1.00 | pass |
 
+s/step excludes the first step; Qwen3.5's first step is a one-time ~5 min kernel compilation for its
+linear-attention layers. Skipped steps are fp16 loss-scale overflows (the step is skipped and the scale
+halved); Qwen3.5 settled after step 11. The first smoke run (commit b3b9394) counted that warm-up step and
+compared generation per abstract with unequal answer lengths, which made Qwen3.5 look 6.3x slower. The
+script was fixed and the test rerun (commit 55c1adb); the rule did not change. Records:
+`results/runs/qlora_smoke_*.json`.
 
-Chosen: **____**, because ____.
+**Setup.** `biored.models.qlora`, `scripts/train_qlora.py`, `scripts/eval_qlora.py`, `configs/qlora.yaml`
+(training commit 01a4885). Qwen3.5-2B in 4-bit NF4 (double quantization, float16 compute); LoRA r=16,
+alpha 32, dropout 0.05 on all linear layers (16.8M trainable parameters); 3 epochs, 16 abstracts per
+optimizer step (96 steps), learning rate 2e-4 with cosine decay and 5% warmup, fp16, seed 13, one Kaggle
+T4. Trained on train only; the epoch was chosen on dev. Training took 51 min with 4.4 GB peak GPU memory;
+loss went from 0.142 to 0.056 (averaged over 5-step logging windows).
 
-**Setup.** `biored.models.qlora` (`scripts/train_qlora.py`, `scripts/eval_qlora.py`, `configs/qlora.yaml`).
-4-bit NF4 base (double quantization, float16 compute), LoRA r=16, alpha 32, dropout 0.05 on all linear
-layers; 3 epochs, 16 abstracts per optimizer step, learning rate 2e-4 (cosine, 5% warmup), fp16 on a
-Kaggle T4, seed 13. Trained on train only; the epoch was chosen on dev.
+Input: a short task card (`configs/qlora_system.md`) plus the abstract and entity table in the same format
+Claude sees, with no worked examples. Target: the gold JSON, relations sorted by type then ID pair,
+self-relations left out. Loss on the answer and its end-of-turn token only. The frozen Claude prompt was not
+used: the fine-tune learns the labels from 500 answers, the encoder gets no guideline text either, and the
+long guideline would be paid on every training pass and every generation.
 
-Input: a short task card (`configs/qlora_system.md`) plus the abstract and entity table in the same
-format Claude sees, with no worked examples. Target: the gold JSON, relations sorted by type, then ID
-pair; self-relations left out (as in the Claude examples). Loss on the answer and its end-of-turn token
-only. The frozen Claude prompt was not used: the fine-tune learns the labels from 500 answers, and its
-~____ tokens would be paid on every training pass and every generation.
+Library versions: torch 2.11.0+cu130, transformers 5.25.1, peft 0.22.0, trl 1.19.0, bitsandbytes 0.50.2.
 
-Library versions: torch ____, transformers ____, peft ____, trl ____, bitsandbytes ____.
+Lengths: 37 of 500 train examples exceed 2,048 tokens, so max_length = 4,096 (longest train example 3,965
+tokens; none truncated). max_new_tokens = 6,400, which is 1.5x the longest gold answer in train or dev
+(4,110 tokens, one dev abstract), fixed before any dev results.
 
-Lengths: longest train example ____ tokens, max_length ____ (no example truncated); longest gold
-answer ____ tokens, max_new_tokens ____.
-
-Training and inference prompts were decoded and compared for train PMID ____ and dev PMID ____:
-identical, ending `<|im_start|>assistant\n<think>\n\n</think>\n\n`.
+Training and inference prompts were decoded and compared for train PMID 10491763 and dev PMID 15485686:
+identical, both ending `<|im_start|>assistant\n<think>\n\n</think>\n\n`.
 
 **Dev results.** Greedy decoding, adapter merged into a float16 copy of the base, batches of 8.
 
-| Epoch | Pair+type F1 | Pair F1 | Type+novelty F1 | Failed docs | Dropped relations | Hit max_new_tokens |
+| Epoch | Pair+type F1 | Pair F1 | Failed docs | Dropped relations | Hit max_new_tokens | GPU-s/abstract |
 |---|---|---|---|---|---|---|
-| 1 | | | | | | |
-| 2 | | | | | | |
-| 3 | | | | | | |
+| 1 | 0.240 | 0.393 | 30% | 13.1% | 30 | 41.3 |
+| 2 | 0.274 | 0.496 | 14% | 11.3% | 14 | 31.7 |
+| **3** | **0.294** | **0.522** | **4%** | **12.7%** | **4** | **15.0** |
 
-Best epoch: **____** (by dev pair+type F1). Predictions: `results/preds/qlora_dev_base_s13.jsonl`.
+Best epoch: 3 (checkpoint-96, by dev pair+type F1). At epoch 3: precision 0.318, recall 0.274;
+pair+novelty F1 0.440; pair+type+novelty F1 0.241; macro type F1 0.238. Per type: Association 0.350,
+Negative_Correlation 0.265, Positive_Correlation 0.170, Comparison 0.600, Conversion 0.400,
+Cotreatment 0.118, Bind 0.000, Drug_Interaction 0.000. Predictions: `results/preds/qlora_dev_base_s13.jsonl`
+(1,055 relations). Adapters: `artifacts/qlora/qlora_base_s13/` (not committed).
 
-**Cost column.** ____ T4 GPU-seconds per abstract: generation wall time for the 100 dev abstracts at
-batch 8, model loading excluded. The model is not deployed, so this is GPU time, not dollars.
+**Official scorer.** `scripts/check_scorers.py` agrees exactly with `biored.eval` on these predictions for
+all four metrics (pair+type: 319 true positives, 685 false positives, 844 false negatives; the scorer counts
+1,004 of the 1,055 predicted relations). Bootstrap 95% CI for dev pair+type F1: 0.241–0.358
+(`results/runs/scorer_agreement.json`).
 
-Reading the numbers (exploratory; dev CIs are about ±4–5 points):
-- Against the encoder (0.4704 ± 0.0052 dev pair+type F1, 3 seeds) and the Claude arms (`PROMPT_LOG.md`): ____
-- Failed documents: ____ (cut off at max_new_tokens / invalid JSON).
+**Cost column.** 15.0 T4 GPU-seconds per abstract at epoch 3: generation wall time for the 100 dev abstracts
+at batch 8, model loading excluded. A batch runs until its longest answer ends, so the three batches that
+contained a generation reaching the 6,400-token cap took about 1,000 of the 1,495 s. Answers averaged 762
+generated tokens. The model is not deployed, so this is GPU time, not dollars.
+
+**Reading the numbers** (exploratory; dev has 100 abstracts):
+- The fine-tuned 2B decoder is well below the other approaches on dev pair+type F1: 0.294 (95% CI
+  0.241–0.358), against 0.470 for the encoder (3 seeds, ±0.005) and 0.507–0.553 for the Claude arms with
+  the frozen prompt. Both are above the top of the QLoRA interval.
+- It finds pairs better than it labels them: pair F1 is 0.522, but adding the type drops it to 0.294. Bind and
+  Drug_Interaction are never right, and Positive_Correlation is weak.
+- Most failed documents are runaway generations that hit the token cap (30 → 14 → 4 across epochs, the same
+  pattern as the failed rate). About 13% of the relations it writes are dropped by the parser (unknown or
+  ineligible IDs, repeated pairs, self-pairs).
+- F1 was still rising at epoch 3. The epoch count was fixed at 3 before training, so whether more epochs help
+  is left open. This is a single seed.

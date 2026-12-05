@@ -243,3 +243,21 @@ Two runs, seed 13, Qwen3.5-2B, everything else as in round 1:
 Checkpoints for epochs 3-6 are scored on dev with the round-1 generation settings.
 The QLoRA system is the checkpoint with the best dev pair+type F1 across rounds 1 and 2; ties go
 to the earlier round, then the earlier epoch. No further rounds. Test is not touched.
+
+| Run | Epochs | Optimizer steps | Answer order | Best epoch | Pair+type F1 | Pair F1 | Positive_Correlation typed right | Dropped | Failed docs | GPU-s/abstract |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Round 1 | 3 | 96 | type | 3 | 0.294 | 0.522 | 20% | 12.7% | 4% | 15.0 |
+| A | 6 | 378 | type | 5 | 0.333 | 0.531 | 40% | 3.7% | 1% | 7.8 |
+| B | 6 | 378 | text | 3 | 0.432 | 0.555 | 61% | 12.6% | 2% | 14.0 |
+
+Chosen by the rule: qlora_r2b_s13, checkpoint-189 (epoch 3), dev pair+type F1 0.432
+(95% CI 0.387-0.479; round 1: 0.241-0.358). The official scorer agrees exactly on the dev
+predictions of all three runs (scorer_agreement.json).
+
+Text order made the difference: at the same epoch and step count, B beats A by 11 points with
+similar pair F1, so the gain is in typing. Of found Positive_Correlation pairs, B types 61%
+correctly (round 1: 20%; encoder seed 21: 78%), and Chemical-Disease pairs labelled Association
+fell from 51 to 19. More steps alone (A) added 2-4 points and halved GPU time per abstract.
+B peaked at epoch 3 (epochs 4-6: 0.403-0.424). Pair finding (0.555 against the encoder's 0.639)
+is now most of the gap to the encoder; the encoder's 0.472 lies inside B's dev interval.
+One seed; the chosen score is the best of 11 dev checkpoints, so it is likely slightly optimistic.

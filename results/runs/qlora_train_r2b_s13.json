@@ -1,0 +1,46 @@
+{
+  "name": "qlora_train_r2b_s13",
+  "time": "2026-12-05T02:50:19",
+  "commit": "8102140",
+  "params": {
+    "tag": "r2b",
+    "model": "Qwen/Qwen3.5-2B",
+    "trust_remote_code": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "system_prompt": "configs/qlora_system.md",
+    "max_length": 4096,
+    "max_new_tokens": 6400,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "epochs": 6,
+    "batch_size": 1,
+    "grad_accum": 8,
+    "lr": 0.0002,
+    "scheduler": "cosine",
+    "warmup": 0.05,
+    "logging_steps": 5,
+    "answer_order": "text",
+    "gen_batch_size": 8,
+    "seed": 13,
+    "run": "qlora_r2b_s13",
+    "system_sha256": "60694c9f53aa",
+    "stop_token_ids": [
+      248046
+    ],
+    "train_max_tokens": 3965,
+    "train_answer_max_tokens": 2604,
+    "split": "train"
+  },
+  "metrics": {
+    "train_minutes": 106.87218642632166,
+    "first_loss": 0.1500934600830078,
+    "last_loss": 0.01097182258963585,
+    "steps": 378,
+    "trainable_params": 16819200,
+    "train_max_tokens": 3965,
+    "peak_gb": 4.373299598693848
+  }
+}

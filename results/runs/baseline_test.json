@@ -1,0 +1,16 @@
+{
+  "name": "baseline_test",
+  "time": "2026-12-05T21:40:20",
+  "commit": "43f365f",
+  "params": {
+    "model": "cooccurrence",
+    "same_sentence_only": true,
+    "split": "test",
+    "preds_sha256": "d60e809820b1"
+  },
+  "metrics": {
+    "n_docs": 400,
+    "n_pred": 14568,
+    "docs_without_pred": 2
+  }
+}

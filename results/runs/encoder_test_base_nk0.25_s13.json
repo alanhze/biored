@@ -1,0 +1,24 @@
+{
+  "name": "encoder_test_base_nk0.25_s13",
+  "time": "2026-12-05T21:53:29",
+  "commit": "43f365f",
+  "params": {
+    "run": "encoder_dev_base_nk0.25_s13",
+    "model": "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext",
+    "seed": 13,
+    "precision": "fp32 CPU",
+    "weights": "artifacts/encoder_dev_base_nk0.25_s13/model.pt",
+    "split": "test",
+    "preds_sha256": "e417a41709b8"
+  },
+  "metrics": {
+    "none_margin": 0.2,
+    "dev_f1_type_reproduced": 0.4646823633940471,
+    "cpu_s_per_abstract": 1.259955717921257,
+    "trunc_doc_share": 0.24,
+    "trunc_rel_lost_share": 0.018112329677633765,
+    "n_docs": 400,
+    "n_pred": 5731,
+    "docs_without_pred": 28
+  }
+}

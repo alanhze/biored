@@ -1,5 +1,5 @@
 # configs/qlora.yaml: Phase 7 QLoRA decoder ablation. Choices are made on dev; see EVAL.md.
-tag: base                          # run-name tag
+tag: r2a                          # run-name tag
 model: Qwen/Qwen3.5-2B             # set to the smoke-test winner before training
 trust_remote_code: false
 chat_template_kwargs: {enable_thinking: false}   # Qwen3 / Qwen3.5; use {} for a model without a thinking switch

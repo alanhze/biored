@@ -1,0 +1,38 @@
+# Phase 8: every system scored on test, and the comparisons that carry the headline.
+# Written before any test run (Step 0) and committed with the test-protocol tag.
+# pred = results/preds/<pred>.jsonl. score_test.py, cost report and build_table.py read this file.
+
+systems:
+  - {id: baseline,         label: "Co-occurrence baseline",              pred: baseline_test,                kind: baseline}
+  - {id: encoder_int8,     label: "BiomedBERT int8 (served, seed 21)",   pred: encoder_int8_served_test,     kind: encoder_served}
+  - {id: encoder_fp32_s13, label: "BiomedBERT fp32, seed 13",            pred: encoder_test_base_nk0.25_s13, kind: encoder_fp32}
+  - {id: encoder_fp32_s21, label: "BiomedBERT fp32, seed 21",            pred: encoder_test_base_nk0.25_s21, kind: encoder_fp32}
+  - {id: encoder_fp32_s42, label: "BiomedBERT fp32, seed 42",            pred: encoder_test_base_nk0.25_s42, kind: encoder_fp32}
+  - {id: qlora,            label: "Qwen3.5-2B QLoRA (T4, not served)",   pred: qlora_test_r2b_s13,          kind: qlora}
+  - {id: haiku-off,        label: "Claude Haiku 5.5, thinking off",      pred: frontier_test_haiku-off,      kind: claude}
+  - {id: haiku-on,         label: "Claude Haiku 5.5, thinking on",       pred: frontier_test_haiku-on,       kind: claude}
+  - {id: sonnet-off,       label: "Claude Sonnet 5.5, thinking off",     pred: frontier_test_sonnet-off,     kind: claude}
+  - {id: sonnet-on,        label: "Claude Sonnet 5.5, thinking on",      pred: frontier_test_sonnet-on,      kind: claude}
+  - {id: opus-low,         label: "Claude Opus 5.5, effort low",         pred: frontier_test_opus-low,       kind: claude}
+  - {id: opus-med,         label: "Claude Opus 5.5, effort medium",      pred: frontier_test_opus-med,       kind: claude}
+
+# EVAL.md "Headline comparisons", resolved before any test run: the encoder is the served int8
+# model (headline seed 21); each Claude tier is the arm with the best dev pair+type F1 under the
+# frozen prompt (PROMPT_LOG.md: haiku-on 0.525, sonnet-off 0.553, opus-med 0.550).
+headline:
+  - [encoder_int8, haiku-on]
+  - [encoder_int8, sonnet-off]
+  - [encoder_int8, opus-med]
+bootstrap: {n: 10000, seed: 0, levels: [95, 98.33]}      # 98.33% = Bonferroni for 3 comparisons
+
+cost:
+  claude_prices: configs/frontier_arms.yaml               # prices: block, USD per million tokens
+  prices_checked: "2026-12-04"
+  prices_source: https://platform.claude.com/docs/en/about-claude/pricing
+  cloud_run:                                              # request-based billing, Tier 1 (us-central1)
+    vcpu_s: 0.000024
+    gib_s: 0.0000025
+    request: 0.0000004
+    vcpu: 1
+    gib: 2
+    source: https://cloud.google.com/run/pricing

@@ -261,3 +261,33 @@ fell from 51 to 19. More steps alone (A) added 2-4 points and halved GPU time pe
 B peaked at epoch 3 (epochs 4-6: 0.403-0.424). Pair finding (0.555 against the encoder's 0.639)
 is now most of the gap to the encoder; the encoder's 0.472 lies inside B's dev interval.
 One seed; the chosen score is the best of 11 dev checkpoints, so it is likely slightly optimistic.
+
+## Test protocol (fixed before any test run; tag test-protocol)
+
+Systems (configs/test_systems.yaml): co-occurrence baseline; BiomedBERT int8 served on Cloud Run
+(seed 21, none_margin -0.2); BiomedBERT fp32 seeds 13, 21, 42; Qwen3.5-2B QLoRA (qlora_r2b_s13, checkpoint-189 = epoch 3: QLoRA round 2);
+six Claude arms with prompt_v4, k=3 (hashes in configs/frontier_frozen.yaml).
+
+Headline comparisons, resolved: "best encoder" is the served int8 model; each Claude tier is its
+arm with the best dev pair+type F1: haiku-on (0.525), sonnet-off (0.553), opus-med (0.550).
+Paired bootstrap, 10,000 resamples, seed 0; 95% and 98.33% (Bonferroni, 3) intervals.
+
+Claude runs: Message Batches API, 1-hour cache on the system prompt, a one-request priming batch
+first. Items that error, expire or are canceled are resent at most twice. A completed answer is
+final: refusals and max_tokens stops are failed documents with zero predictions; no fallback model.
+
+Encoder fp32: each seed must reproduce its recorded dev F1 within 0.002 before it predicts test.
+QLoRA: the run and checkpoint chosen by the round-2 rule, with the dev generation settings.
+
+Scoring: every prediction file is written once (SHA-256 recorded). No runner prints a test score.
+scripts/score_test.py scores all systems together, once, after every file exists.
+
+Latency: Claude, 100 synchronous calls per arm on the first 100 test PMIDs, no retries, 5-minute
+cache, one warm-up call. Encoder: 20 warm-up requests, then all 400 test abstracts, one at a time.
+Cold start: 5 requests, each after 20 idle minutes. Place and UTC times are recorded.
+
+Cost: batch + cache is the headline for each arm; sync and no-cache variants are reported too.
+Prices checked 2026-12-04 on the Claude pricing page; Cloud Run request-based, Tier 1.
+
+External checks: the official BC8 script on the test gold it can read; CodaLab post-task Test
+phase submissions for the four headline systems.

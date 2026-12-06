@@ -1,0 +1,26 @@
+{
+  "name": "latency_sonnet-off",
+  "time": "2026-12-06T17:13:49",
+  "commit": "56cce99",
+  "params": {
+    "arm": "sonnet-off",
+    "prompt_hash": "08034e2225b5",
+    "place": "GitHub Codespace, Dulles Town Center, Virginia",
+    "first_call_utc": "2026-12-06T17:06:42Z",
+    "last_call_utc": "2026-12-06T17:13:47Z",
+    "client_retries": 0,
+    "cache": "5m",
+    "docs": "first 100 test PMIDs"
+  },
+  "metrics": {
+    "p50_s": 3.934792241499963,
+    "p95_s": 7.35143809325001,
+    "mean_s": 4.256183689310007,
+    "max_s": 11.879655533999994,
+    "n": 100,
+    "errors": 0,
+    "refusals": 0,
+    "mean_output_tokens": 636.64,
+    "sync_cost_per_1k_measured": 18.84736
+  }
+}

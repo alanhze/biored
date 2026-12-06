@@ -1,0 +1,37 @@
+{
+  "name": "frontier_test_sonnet-off",
+  "time": "2026-12-06T16:56:33",
+  "commit": "56cce99",
+  "params": {
+    "arm": "sonnet-off",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "thinking": {
+      "type": "between_tools"
+    },
+    "k": 3,
+    "prompt_hash": "08034e2225b5",
+    "batch": true,
+    "cache_1h": true,
+    "batch_ids": "msgbatch_01Dyp92XfEgEnFjzs5fRxAEX,msgbatch_01AGB5sQbxFnScczqbJB1DGT",
+    "split": "test",
+    "preds_sha256": "660d1f189eca"
+  },
+  "metrics": {
+    "failed_rate": 0.0,
+    "failed_docs": 0,
+    "refusals": 0,
+    "max_tokens_stops": 0,
+    "never_succeeded": 0,
+    "resent_items": 0,
+    "dropped_rate": 0.0007514559458951719,
+    "cost_batch_usd": 3.652003450000001,
+    "tok_input_tokens": 2419456,
+    "tok_output_tokens": 236013,
+    "tok_cache_creation_input_tokens": 2391,
+    "tok_cache_read_input_tokens": 954009,
+    "n_docs": 400,
+    "n_pred": 5319,
+    "docs_without_pred": 2
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "frontier_test_haiku-on",
+  "time": "2026-12-06T16:57:05",
+  "commit": "56cce99",
+  "params": {
+    "arm": "haiku-on",
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "thinking": {
+      "type": "adaptive"
+    },
+    "k": 3,
+    "prompt_hash": "82885f41b798",
+    "batch": true,
+    "cache_1h": true,
+    "batch_ids": "msgbatch_013sgVoQ1qYtzsxniGHHQXot,msgbatch_01XwjbDiYo2EpzSGNCQWJT11",
+    "split": "test",
+    "preds_sha256": "1a710cbcfe58"
+  },
+  "metrics": {
+    "failed_rate": 0.0125,
+    "failed_docs": 5,
+    "refusals": 5,
+    "max_tokens_stops": 0,
+    "never_succeeded": 0,
+    "resent_items": 0,
+    "dropped_rate": 0.0011196118678857996,
+    "cost_batch_usd": 0.28717204,
+    "tok_input_tokens": 2419456,
+    "tok_output_tokens": 644752,
+    "tok_cache_creation_input_tokens": 2392,
+    "tok_cache_read_input_tokens": 954408,
+    "n_docs": 400,
+    "n_pred": 5353,
+    "docs_without_pred": 11
+  }
+}

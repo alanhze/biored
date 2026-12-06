@@ -1,0 +1,26 @@
+{
+  "name": "latency_haiku-on",
+  "time": "2026-12-06T17:23:06",
+  "commit": "56cce99",
+  "params": {
+    "arm": "haiku-on",
+    "prompt_hash": "82885f41b798",
+    "place": "GitHub Codespace, Dulles Town Center, Virginia",
+    "first_call_utc": "2026-12-06T17:11:30Z",
+    "last_call_utc": "2026-12-06T17:23:03Z",
+    "client_retries": 0,
+    "cache": "5m",
+    "docs": "first 100 test PMIDs"
+  },
+  "metrics": {
+    "p50_s": 7.239219495000043,
+    "p95_s": 11.51699790100024,
+    "mean_s": 6.960137960510008,
+    "max_s": 13.25028063200034,
+    "n": 100,
+    "errors": 0,
+    "refusals": 2,
+    "mean_output_tokens": 1720.05,
+    "sync_cost_per_1k_measured": 1.496038
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "frontier_test_opus-med",
+  "time": "2026-12-06T16:55:44",
+  "commit": "56cce99",
+  "params": {
+    "arm": "opus-med",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "k": 3,
+    "prompt_hash": "fb4e71b9e426",
+    "batch": true,
+    "cache_1h": true,
+    "batch_ids": "msgbatch_01KkwSwgoauBr1umWLykuNU3,msgbatch_013tYLeUfh92bkTzGfNBF5Um",
+    "split": "test",
+    "preds_sha256": "5f362e3cb4f0"
+  },
+  "metrics": {
+    "failed_rate": 0.1675,
+    "failed_docs": 67,
+    "refusals": 67,
+    "max_tokens_stops": 0,
+    "never_succeeded": 0,
+    "resent_items": 0,
+    "dropped_rate": 0.0001866019779809666,
+    "cost_batch_usd": 7.4552308,
+    "tok_input_tokens": 2419456,
+    "tok_output_tokens": 251131,
+    "tok_cache_creation_input_tokens": 2392,
+    "tok_cache_read_input_tokens": 954408,
+    "n_docs": 400,
+    "n_pred": 5358,
+    "docs_without_pred": 70
+  }
+}

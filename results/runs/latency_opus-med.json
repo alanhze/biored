@@ -1,0 +1,26 @@
+{
+  "name": "latency_opus-med",
+  "time": "2026-12-06T17:17:04",
+  "commit": "56cce99",
+  "params": {
+    "arm": "opus-med",
+    "prompt_hash": "fb4e71b9e426",
+    "place": "GitHub Codespace, Dulles Town Center, Virginia",
+    "first_call_utc": "2026-12-06T17:06:47Z",
+    "last_call_utc": "2026-12-06T17:17:02Z",
+    "client_retries": 0,
+    "cache": "5m",
+    "docs": "first 100 test PMIDs"
+  },
+  "metrics": {
+    "p50_s": 6.037518262000049,
+    "p95_s": 10.97810556409996,
+    "mean_s": 6.173192446470014,
+    "max_s": 14.881120294000084,
+    "n": 100,
+    "errors": 0,
+    "refusals": 20,
+    "mean_output_tokens": 650.28,
+    "sync_cost_per_1k_measured": 37.96772000000001
+  }
+}

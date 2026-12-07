@@ -1,0 +1,20 @@
+{
+  "name": "onnx_check_encoder_dev_base_nk0.25_s21",
+  "time": "2026-12-07T21:30:08",
+  "commit": "0e9e54e",
+  "params": {
+    "run": "encoder_dev_base_nk0.25_s21",
+    "art": "artifacts/serve",
+    "split": "dev"
+  },
+  "metrics": {
+    "max_abs_logit_diff": 2.187490463256836e-05,
+    "dev_f1_recorded": 0.47161241483724453,
+    "dev_f1_onnx_fp32": 0.47161241483724453,
+    "dev_f1_onnx_int8": 0.47018083878414774,
+    "int8_drop": 0.0014315760530967947,
+    "docs_differ_fp32": 0,
+    "mb_fp32": 424.7087574005127,
+    "mb_int8": 106.91120624542236
+  }
+}

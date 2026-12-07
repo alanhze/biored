@@ -1,0 +1,9 @@
+# keep abstracts, weights and run outputs out of the image build context
+.git
+data/
+mlruns/
+results/
+third_party/
+artifacts/*
+!artifacts/serve
+**/__pycache__

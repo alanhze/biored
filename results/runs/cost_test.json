@@ -1,0 +1,71 @@
+{
+  "prices_checked": "2026-12-04",
+  "prices_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "cloud_run_source": "https://cloud.google.com/run/pricing",
+  "systems": {
+    "encoder_int8": {
+      "usd_per_1k": 0.029385500000000002,
+      "billable_s_per_request": 0.9995
+    },
+    "qlora": {
+      "t4_gpu_s_per_abstract": 22.967356364130975
+    },
+    "haiku-off": {
+      "usd_per_1k_batch_cache": 0.4892723625,
+      "usd_per_1k_sync_cache": 0.978544725,
+      "usd_per_1k_sync_nocache": 1.192599,
+      "usd_per_1k_batch_nocache": 0.5962995,
+      "usd_per_1k_sync_measured": 1.001288,
+      "billed_requests": 400,
+      "abstracts": 400,
+      "mean_input_tokens": 6048.64,
+      "mean_cache_creation_input_tokens": 5.9775,
+      "mean_cache_read_input_tokens": 2385.0225,
+      "mean_output_tokens": 697.27,
+      "x_encoder_batch_cache": 16.650128890098856
+    },
+    "haiku-on": {
+      "usd_per_1k_batch_cache": 0.7179301000000001,
+      "usd_per_1k_sync_cache": 1.4358602000000003,
+      "usd_per_1k_sync_nocache": 1.6500039999999998,
+      "usd_per_1k_batch_nocache": 0.8250019999999999,
+      "usd_per_1k_sync_measured": 1.496038,
+      "billed_requests": 400,
+      "abstracts": 400,
+      "mean_input_tokens": 6048.64,
+      "mean_cache_creation_input_tokens": 5.98,
+      "mean_cache_read_input_tokens": 2386.02,
+      "mean_output_tokens": 1611.88,
+      "x_encoder_batch_cache": 24.43144067652414
+    },
+    "sonnet-off": {
+      "usd_per_1k_batch_cache": 9.130008625,
+      "usd_per_1k_sync_cache": 18.26001725,
+      "usd_per_1k_sync_nocache": 22.779604999999997,
+      "usd_per_1k_batch_nocache": 11.389802499999998,
+      "usd_per_1k_sync_measured": 18.84736,
+      "billed_requests": 400,
+      "abstracts": 400,
+      "mean_input_tokens": 6048.64,
+      "mean_cache_creation_input_tokens": 5.9775,
+      "mean_cache_read_input_tokens": 2385.0225,
+      "mean_output_tokens": 590.0325,
+      "x_encoder_batch_cache": 310.6977463374794
+    },
+    "opus-med": {
+      "usd_per_1k_batch_cache": 18.638077,
+      "usd_per_1k_sync_cache": 37.276154,
+      "usd_per_1k_sync_nocache": 46.31911,
+      "usd_per_1k_batch_nocache": 23.159555,
+      "usd_per_1k_sync_measured": 37.96772000000001,
+      "billed_requests": 400,
+      "abstracts": 400,
+      "mean_input_tokens": 6048.64,
+      "mean_cache_creation_input_tokens": 5.98,
+      "mean_cache_read_input_tokens": 2386.02,
+      "mean_output_tokens": 627.8275,
+      "x_encoder_batch_cache": 634.2610130846846
+    }
+  },
+  "missing": []
+}

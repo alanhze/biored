@@ -1,0 +1,34 @@
+{
+  "name": "test_sonnet-off",
+  "time": "2026-12-08T03:43:42",
+  "commit": "a5d390a",
+  "params": {
+    "pred": "frontier_test_sonnet-off",
+    "preds_sha256": "660d1f189eca",
+    "label": "Claude Sonnet 5.5, thinking off"
+  },
+  "metrics": {
+    "micro_f1_pair": 0.7022512708787219,
+    "precision_pair": 0.7765508933949006,
+    "recall_pair": 0.6409279204639602,
+    "micro_f1_pair_type": 0.5297748729121278,
+    "precision_pair_type": 0.5858261393294519,
+    "recall_pair_type": 0.4835128417564209,
+    "micro_f1_pair_novelty": 0.5432098765432098,
+    "precision_pair_novelty": 0.6006825938566553,
+    "recall_pair_novelty": 0.49577464788732395,
+    "micro_f1_pair_type_novelty": 0.4143064633260712,
+    "precision_pair_type_novelty": 0.45814093555510943,
+    "recall_pair_type_novelty": 0.3781275890637945,
+    "macro_f1_type": 0.5495524145414492,
+    "f1_Association": 0.4441629723453663,
+    "f1_Bind": 0.5830508474576271,
+    "f1_Comparison": 0.27586206896551724,
+    "f1_Conversion": 0.5625,
+    "f1_Cotreatment": 0.78125,
+    "f1_Negative_Correlation": 0.6666666666666666,
+    "f1_Positive_Correlation": 0.5333743463549677,
+    "f1_type_ci95_lo": 0.503139761093052,
+    "f1_type_ci95_hi": 0.5564450461548827
+  }
+}

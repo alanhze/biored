@@ -1,0 +1,28 @@
+{
+  "name": "qlora_test_r2b_s13",
+  "time": "2026-12-06T02:02:33",
+  "commit": "56cce99",
+  "params": {
+    "model": "Qwen/Qwen3.5-2B",
+    "seed": 13,
+    "checkpoint": "checkpoint-189",
+    "epoch": 3,
+    "merged_fp16": true,
+    "gen_batch_size": 8,
+    "max_new_tokens": 6400,
+    "system_sha256": "60694c9f53aa",
+    "gpu": "Tesla T4",
+    "split": "test",
+    "preds_sha256": "5a37a9acd7b0"
+  },
+  "metrics": {
+    "failed_rate": 0.08,
+    "dropped_rate": 0.07682539682539682,
+    "hit_max_new_tokens": 32,
+    "gpu_s_per_abstract": 22.967356364130975,
+    "new_tokens_per_abstract": 1182.6225,
+    "n_docs": 400,
+    "n_pred": 5816,
+    "docs_without_pred": 33
+  }
+}

@@ -22,7 +22,7 @@ def key(rels):
     return sorted((r["entity1_id"], r["entity2_id"], r["type"], r["novel"], round(r["score"], 4)) for r in rels)
 
 
-print("healthz:", httpx.get(f"{url}/healthz", timeout=300).json())
+print("health:", httpx.get(f"{url}/health", timeout=300).json())
 r = httpx.post(f"{url}/extract", content=(chk / "request.json").read_bytes(),
                headers={"content-type": "application/json"}, timeout=300)
 r.raise_for_status()

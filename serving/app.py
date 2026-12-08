@@ -66,7 +66,7 @@ async def timing(request: Request, call_next):
     return response
 
 
-@app.get("/healthz")
+@app.get("/health")
 def healthz():
     return {"ok": True, "run": CFG["run"]}
 

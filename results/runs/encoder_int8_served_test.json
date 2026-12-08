@@ -1,0 +1,21 @@
+{
+  "name": "encoder_int8_served_test",
+  "time": "2026-12-08T01:49:22",
+  "commit": "6d1386a",
+  "params": {
+    "model": "BiomedBERT int8 ONNX, served",
+    "url": "https://biored-extractor-badpe4yipa-uc.a.run.app",
+    "place": "GitHub Codespace, <city, region>",
+    "first_call_utc": "2026-12-08T01:42:45Z",
+    "last_call_utc": "2026-12-08T01:49:20Z",
+    "warmup": 20,
+    "order": "test PMIDs ascending",
+    "split": "test",
+    "preds_sha256": "e24d80a30701"
+  },
+  "metrics": {
+    "n_docs": 400,
+    "n_pred": 7758,
+    "docs_without_pred": 26
+  }
+}

@@ -12,8 +12,6 @@ systems:
   - {id: haiku-off,        label: "Claude Haiku 5.5, thinking off",      pred: frontier_test_haiku-off,      kind: claude}
   - {id: haiku-on,         label: "Claude Haiku 5.5, thinking on",       pred: frontier_test_haiku-on,       kind: claude}
   - {id: sonnet-off,       label: "Claude Sonnet 5.5, thinking off",     pred: frontier_test_sonnet-off,     kind: claude}
-  - {id: sonnet-on,        label: "Claude Sonnet 5.5, thinking on",      pred: frontier_test_sonnet-on,      kind: claude}
-  - {id: opus-low,         label: "Claude Opus 5.5, effort low",         pred: frontier_test_opus-low,       kind: claude}
   - {id: opus-med,         label: "Claude Opus 5.5, effort medium",      pred: frontier_test_opus-med,       kind: claude}
 
 # EVAL.md "Headline comparisons", resolved before any test run: the encoder is the served int8

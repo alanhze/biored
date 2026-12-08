@@ -1,0 +1,25 @@
+{
+  "name": "latency_encoder_int8",
+  "time": "2026-12-08T01:49:20",
+  "commit": "6d1386a",
+  "params": {
+    "url": "https://biored-extractor-badpe4yipa-uc.a.run.app",
+    "place": "GitHub Codespace, <city, region>",
+    "first_call_utc": "2026-12-08T01:42:45Z",
+    "last_call_utc": "2026-12-08T01:49:20Z",
+    "warmup": 20,
+    "order": "test PMIDs ascending"
+  },
+  "metrics": {
+    "p50_s": 1.0129417229998126,
+    "p95_s": 1.3216091856502998,
+    "mean_s": 0.9869766634674977,
+    "max_s": 1.6108179970001402,
+    "server_p50_s": 0.9741,
+    "server_p95_s": 1.2824099999999998,
+    "server_mean_s": 0.94973775,
+    "billable_s_per_request": 0.9995,
+    "n": 400,
+    "errors": 0
+  }
+}

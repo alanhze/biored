@@ -1,0 +1,17 @@
+{
+  "name": "cold_start_encoder_int8",
+  "time": "2026-12-08T03:30:06",
+  "commit": "6d1386a",
+  "params": {
+    "url": "https://biored-extractor-badpe4yipa-uc.a.run.app",
+    "idle_minutes": 20,
+    "payload": "19016528.json",
+    "first_utc": "2026-12-08T02:09:35Z",
+    "last_utc": "2026-12-08T03:30:06Z"
+  },
+  "metrics": {
+    "cold_median_s": 9.201558458999898,
+    "cold_worst_s": 10.619173240000237,
+    "n": 5
+  }
+}

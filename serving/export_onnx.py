@@ -59,7 +59,7 @@ with torch.no_grad():
                       "pairs": {0: "b", 1: "p"},
                       "type_logits": {0: "b", 1: "p"}, "novelty_logits": {0: "b", 1: "p"}},
         opset_version=17, dynamo=False)
-quantize_dynamic(str(out / "model.onnx"), str(out / "model.int8.onnx"), weight_type=QuantType.QInt8, reduce_range=True)
+quantize_dynamic(str(out / "model.onnx"), str(out / "model.int8.onnx"), weight_type=QuantType.QInt8)
 tok.save_pretrained(out / "tokenizer")
 (out / "serving_config.json").write_text(json.dumps({
     "run": args.run, "base_model": cfg["model"], "typed": typed, "max_len": max_len, "none_margin": margin,

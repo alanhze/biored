@@ -1,7 +1,7 @@
 {
   "name": "onnx_check_encoder_dev_base_nk0.25_s21",
-  "time": "2026-12-07T21:30:08",
-  "commit": "0e9e54e",
+  "time": "2026-12-08T00:59:36",
+  "commit": "ee901b0",
   "params": {
     "run": "encoder_dev_base_nk0.25_s21",
     "art": "artifacts/serve",

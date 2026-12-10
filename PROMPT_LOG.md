@@ -23,3 +23,5 @@
    | opus-med | 0.550 | 5 (all bio refusals) | $1.66 (batch) |
 
    Refused abstracts score as zero predictions; no fallback model is used.
+
+   Note: The two v4 runs scored 0.507 and 0.493. v4's lead over the next best version (v2 with k=3, 0.468) is 2.5 to 3.9 points, so dev differences may be noise.

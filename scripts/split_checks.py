@@ -1,4 +1,3 @@
-# scripts/split_checks.py
 """PMID ranges per split and PMID overlap between splits (leakage check).
 
 PMIDs are assigned in roughly increasing order over time, so the range is a

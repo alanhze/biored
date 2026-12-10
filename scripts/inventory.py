@@ -1,4 +1,3 @@
-# scripts/inventory.py
 """Count documents, mentions and relations in every BioC XML and PubTator file under data/raw."""
 import re
 import sys

@@ -1,4 +1,3 @@
-# scripts/label_stats.py
 """Relation type, entity-pair and novelty counts per split, as Markdown tables.
 
 Tables go to stdout; relations whose entity types look wrong (an ID with no

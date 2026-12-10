@@ -1,4 +1,3 @@
-# src/biored/models/baseline.py
 """Co-occurrence baseline: every candidate pair gets the relation type and novelty that are most
 common in train for its entity-type pair. The variant same_sentence_only=True keeps only pairs
 whose entities have mentions in a shared sentence."""

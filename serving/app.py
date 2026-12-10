@@ -99,8 +99,8 @@ def extract(req: ExtractIn):
         "attention_mask": np.ones((1, len(enc.ids)), dtype=np.int64),
         "ent_pos": ent_pos, "ent_mask": ent_mask,
         "pairs": np.array([[(index[a], index[b]) for a, b in pairs]], dtype=np.int64)})
-    z = type_logits[0] - type_logits[0].max(-1, keepdims=True)
-    probs = np.exp(z) / np.exp(z).sum(-1, keepdims=True)
+    exp = np.exp(type_logits[0] - type_logits[0].max(-1, keepdims=True))
+    probs = exp / exp.sum(-1, keepdims=True)
     out = []
     for (a, b), p, n in zip(pairs, probs, nov_logits[0].argmax(-1)):
         best = int(p[1:].argmax()) + 1

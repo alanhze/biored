@@ -73,9 +73,11 @@ def healthz():
 
 @app.post("/extract")
 def extract(req: ExtractIn):
-    ents = {e.id: SimpleNamespace(id=e.id, type=e.type, mentions=[
-                SimpleNamespace(start=m.start, end=m.end, text=req.text[m.start:m.end]) for m in e.mentions])
-            for e in req.entities}
+    ents = {}
+    for e in req.entities:
+        mentions = [SimpleNamespace(start=m.start, end=m.end, text=req.text[m.start:m.end])
+                    for m in e.mentions]
+        ents[e.id] = SimpleNamespace(id=e.id, type=e.type, mentions=mentions)
     doc = SimpleNamespace(pmid="request", text=req.text, entities=ents, relations=[])
     text, opens = mark(doc, ELIGIBLE, CFG["typed"])
     enc = TOK.encode(text)

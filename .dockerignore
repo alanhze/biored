@@ -1,9 +1,21 @@
-# keep abstracts, weights and run outputs out of the image build context
+# Send only what serving/Dockerfile copies: pyproject.toml, src/, serving/app.py and the
+# int8 serving bundle. Abstracts, weights, run outputs and secrets stay out of the build context.
 .git
 data/
 mlruns/
+mlflow.db
 results/
 third_party/
 artifacts/*
 !artifacts/serve
+artifacts/serve/model.onnx
+.env
+.env.*
+.venv/
+venv/
+env/
 **/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.pytest_cache/
+.ruff_cache/

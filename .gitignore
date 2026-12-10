@@ -16,6 +16,7 @@ outputs/
 # 3. MLflow experiment tracking
 mlruns/
 mlartifacts/
+mlflow.db
 
 # 4. Environment variables and API secrets
 .env
@@ -25,6 +26,7 @@ mlartifacts/
 *.key
 secrets.json
 credentials.json
+kaggle.json
 
 # 5. Python cache and compiled files
 __pycache__/
@@ -59,10 +61,17 @@ coverage.xml
 *.bak
 .DS_Store
 Thumbs.db
+*.swp
+*~
 
 # 11. Cloud and local configuration
 .gcloud/
 .kaggle/
 .kube/
+
+# 12. Editor settings
+.idea/
+.vscode/
+
+# 13. Official BC8 scorer (not redistributed; see src/biored/official.py)
 third_party/bc8_eval/run_biored_eval.py
-mlflow.db

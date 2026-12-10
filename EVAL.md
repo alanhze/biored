@@ -291,3 +291,5 @@ Prices checked 2026-12-04 on the Claude pricing page; Cloud Run request-based, T
 
 External checks: the official BC8 script on the test gold it can read; CodaLab post-task Test
 phase submissions for the four headline systems.
+
+## WIP: Document Phase 8

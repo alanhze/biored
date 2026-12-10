@@ -1,4 +1,7 @@
-"""scripts/show_errors.py — usage: python scripts/show_errors.py results/preds/<run>.jsonl [seed]"""
+"""Print 20 random dev errors from one prediction file: missed, spurious or wrongly labelled pairs.
+
+Usage: python scripts/show_errors.py results/preds/<run>.jsonl [seed]
+"""
 import random, sys
 from biored.data import load_config, load_splits
 from biored.eval import load_preds, pair_key

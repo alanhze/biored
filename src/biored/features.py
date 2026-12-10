@@ -22,7 +22,13 @@ MARKERS = [f"[{t}]" for t in TAGS] + [f"[/{t}]" for t in TAGS]
 
 def mark(doc: Doc, eligible: set[str], typed: bool = True):
     """Wrap every eligible mention once. Returns the marked text and, per entity,
-    the character offsets of its opening markers."""
+    the character offsets of its opening markers.
+
+    Mentions of entities whose type is not in `eligible` are left unmarked. A span shared by
+    several entities gets one marker pair, tagged with the first entity's type, and its offset is
+    recorded for each of them. A mention that overlaps an earlier marked mention is skipped.
+    typed=False uses the generic [ENT] tag for every mention (an ablation in configs/encoder.yaml).
+    """
     by_span = defaultdict(list)
     for eid, ent in doc.entities.items():
         if ent.type in eligible:

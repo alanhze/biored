@@ -1,4 +1,19 @@
-"""src/biored/data.py"""
+"""Load BioRED PubTator and BioC XML files into Doc objects, and define candidate entity pairs.
+
+Loader rules (DATA_CARD.md, section 5.1):
+- PubTator lines are grouped by their PMID|t| header, so a missing blank line cannot merge documents.
+- A line of 5+ fields with numeric start and end is a mention; any other line of 5+ fields is a
+  relation; a 4-field line is a direction line (BioREDirect test file), kept apart and never read
+  as a relation.
+- Identifier fields are split on ',' and ';' only, because variant IDs contain '|'. The identifier
+  '-' is dropped, so unnormalized mentions do not merge into one fake entity.
+- 'Organism' is normalized to 'OrganismTaxon'.
+- All gold relations are kept, including the ones no pair-based model can predict, so scores stay
+  comparable with the BC8 track. Data quirks go to Doc.warnings instead of raising.
+
+Candidate pairs are two different entities of a document whose entity-type pair occurs in at least
+one train relation (allowed_type_pairs). The baseline and the encoder score exactly these pairs.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +22,8 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 
+# Used only to flag unknown labels while loading. The label order the models and the scorer use
+# is biored.eval.REL_TYPES / NOVELTY.
 REL_TYPES = [
     "Association",
     "Positive_Correlation",
@@ -210,6 +227,8 @@ def type_combo(doc: Doc, a: str, b: str) -> tuple[str, str]:
 
 
 def allowed_type_pairs(train: list[Doc]) -> set[tuple[str, str]]:
+    """Entity-type pairs (sorted tuples) that carry at least one relation in `train`. Relations
+    with an endpoint that has no mention in the document are ignored."""
     return {
         type_combo(d, r.e1, r.e2)
         for d in train
@@ -219,6 +238,8 @@ def allowed_type_pairs(train: list[Doc]) -> set[tuple[str, str]]:
 
 
 def candidate_pairs(doc: Doc, allowed: set[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Every pair of two different entities whose type pair is in `allowed`, as (a, b) with
+    a < b, in sorted order."""
     return [
         (a, b)
         for a, b in combinations(sorted(doc.entities), 2)

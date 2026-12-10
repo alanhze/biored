@@ -54,6 +54,8 @@ EXCLUDED_PAIRS = {
     frozenset({"GeneOrGeneProduct", "OrganismTaxon"}),
 }
 
+# The four BC8 levels: what must match besides the unordered ID pair.
+# pair_type is the primary metric.
 LEVELS = {
     "pair": lambda r: (),
     "pair_type": lambda r: (r.type,),
@@ -126,6 +128,8 @@ def count_matrix(
 
 
 def f1(c: np.ndarray) -> np.ndarray:
+    """Micro-F1 = 2TP / (2TP + FP + FN) from [..., 3] count arrays (one total, or many bootstrap
+    totals at once); 0 when there is nothing to score."""
     tp, fp, fn = c[..., 0], c[..., 1], c[..., 2]
     denom = 2 * tp + fp + fn
     return np.where(denom > 0, 2 * tp / np.maximum(denom, 1), 0.0)
@@ -176,7 +180,15 @@ def validate_preds(pred: dict, docs) -> None:
 def bootstrap(
     ca: np.ndarray, cb: np.ndarray | None = None, n: int = 10_000, seed: int = 0
 ) -> dict:
-    """ca, cb: count_matrix outputs for the same documents in the same order."""
+    """Percentile bootstrap over documents. ca, cb: count_matrix outputs for the same documents in
+    the same order.
+
+    Each of the n resamples draws len(ca) documents with replacement and recomputes micro-F1 from
+    the summed counts, so the interval reflects which abstracts happen to be in the test set. With
+    cb, both systems are scored on the same resampled documents (paired), which gives an interval
+    for the F1 difference and a two-sided p-value: twice the smaller share of resampled
+    differences on either side of zero, capped at 1. p = 0 means no resample reached zero.
+    """
     if cb is not None and ca.shape != cb.shape:
         raise ValueError("ca and cb must cover the same documents")
     rng = np.random.default_rng(seed)

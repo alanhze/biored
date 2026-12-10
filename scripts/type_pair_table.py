@@ -1,4 +1,7 @@
-"""scripts/type_pair_table.py — relation types seen in train per entity-type pair, as Markdown for the prompt."""
+"""Relation types seen in train for each entity-type pair, as the Markdown table in the Claude prompt.
+
+Usage: python scripts/type_pair_table.py [--config configs/data.yaml] [--root DIR]
+"""
 import argparse
 from collections import Counter, defaultdict
 

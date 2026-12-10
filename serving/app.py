@@ -1,10 +1,19 @@
-"""Phase 10: the extraction API. ONNX Runtime + tokenizers, no torch.
+"""The extraction API (Phase 10): FastAPI, ONNX Runtime and tokenizers, with no torch.
 
 POST /extract {"text", "entities": [{"id", "type", "mentions": [{"start", "end"}]}]}
   -> {"relations": [{"entity1_id", "entity2_id", "type", "novel", "score"}]}
-Pre-processing mirrors biored.models.encoder.encode() and decode(): same marks, same 512-token
-truncation, same candidate pairs, same none_margin. serving/check_onnx.py proves it on dev.
-BIORED_ART (default /app/artifacts) and BIORED_MODEL (default model.int8.onnx) pick the bundle.
+GET /health -> {"ok": true, "run": <training run the bundle was exported from>}
+
+Mention offsets are character offsets into text. score is the softmax probability of the
+predicted type. extract() repeats biored.models.encoder.encode() and decode() in NumPy: same
+markers, same truncation (max_len in serving_config.json), same candidate pairs, same none_margin.
+serving/check_onnx.py checks this on dev: through this code path the fp32 ONNX model reproduces
+the recorded dev F1 exactly, and int8 loses 0.0014
+(results/runs/onnx_check_encoder_dev_base_nk0.25_s21.json).
+
+BIORED_ART (default /app/artifacts) is the bundle written by serving/export_onnx.py, and
+BIORED_MODEL (default model.int8.onnx) picks the model file in it. The ONNX session uses one
+thread; the deployed service runs on 1 vCPU with concurrency 1 (README).
 """
 import json
 import os
@@ -58,6 +67,8 @@ class ExtractIn(BaseModel):
 app = FastAPI()
 
 
+# Server-side time per request. bench/latency_encoder.py records it, and bench/cost.py turns it
+# into Cloud Run billable seconds.
 @app.middleware("http")
 async def timing(request: Request, call_next):
     t0 = time.perf_counter()
@@ -66,6 +77,7 @@ async def timing(request: Request, call_next):
     return response
 
 
+# The route was /healthz until commit 402f257: Cloud Run reserves paths ending in "z".
 @app.get("/health")
 def healthz():
     return {"ok": True, "run": CFG["run"]}
@@ -73,6 +85,7 @@ def healthz():
 
 @app.post("/extract")
 def extract(req: ExtractIn):
+    # The request as a biored.data.Doc look-alike, so mark() is reused unchanged.
     ents = {}
     for e in req.entities:
         mentions = [SimpleNamespace(start=m.start, end=m.end, text=req.text[m.start:m.end])
@@ -81,15 +94,19 @@ def extract(req: ExtractIn):
     doc = SimpleNamespace(pmid="request", text=req.text, entities=ents, relations=[])
     text, opens = mark(doc, ELIGIBLE, CFG["typed"])
     enc = TOK.encode(text)
+    # Token index of each entity's opening markers. Markers cut off by truncation have no token.
     start_to_tok = {s: i for i, (s, e) in enumerate(enc.offsets) if e > s}
     ids = sorted(opens)
     pos = [[start_to_tok[c] for c in opens[i] if c in start_to_tok] for i in ids]
     index = {eid: k for k, eid in enumerate(ids)}
-    pairs = [(a, b) for (a, ea), (b, eb) in combinations(sorted(ents.items()), 2)   # = candidate_pairs()
+    # Candidate pairs as in biored.data.candidate_pairs(): the two entity types form an allowed
+    # pair. As in encode(), both entities must still have a marker after truncation.
+    pairs = [(a, b) for (a, ea), (b, eb) in combinations(sorted(ents.items()), 2)
              if frozenset({ea.type, eb.type}) in ALLOWED
              and a in index and b in index and pos[index[a]] and pos[index[b]]]
     if not pairs:
         return {"relations": []}
+    # A batch of one document; marker lists are padded to the longest one (M).
     M = max(len(p) for p in pos)
     ent_pos = np.zeros((1, len(ids), M), dtype=np.int64)
     ent_mask = np.zeros((1, len(ids), M), dtype=bool)
@@ -101,6 +118,8 @@ def extract(req: ExtractIn):
         "attention_mask": np.ones((1, len(enc.ids)), dtype=np.int64),
         "ent_pos": ent_pos, "ent_mask": ent_mask,
         "pairs": np.array([[(index[a], index[b]) for a, b in pairs]], dtype=np.int64)})
+    # As in decode(): softmax over LABELS, then keep the best non-None type
+    # if it beats None by none_margin.
     exp = np.exp(type_logits[0] - type_logits[0].max(-1, keepdims=True))
     probs = exp / exp.sum(-1, keepdims=True)
     out = []

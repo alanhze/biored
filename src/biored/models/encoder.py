@@ -1,8 +1,25 @@
-"""BiomedBERT document-level RE: typed entity markers, one pass per abstract, two heads.
+"""BiomedBERT document-level relation extractor (the model behind the API).
 
-Phase 6 walkthrough code with two changes for this repo:
-- REL_TYPES and NOVELTY come from biored.eval, the labels validate_preds() and score() use.
-- LABELS is built with unpacking, because REL_TYPES is a tuple here.
+One forward pass per abstract scores every candidate entity pair:
+
+1. mark() wraps each mention of an eligible entity in typed marker tokens, e.g. "[GENE] BRCA1 [/GENE]".
+2. The marked abstract is encoded once, truncated to max_len tokens (512). A pair is dropped if
+   truncation removed every marker of one of its entities.
+3. An entity's vector is the logsumexp over the hidden states at its opening markers.
+4. A pair is scored from a+b, a*b and |a-b| of its two entity vectors, plus the [CLS] vector. These
+   features are symmetric, so (a, b) and (b, a) get the same score; the BC8 scorer also treats a
+   relation as an unordered ID pair.
+5. Two heads: relation type (LABELS: None + 8 types) and novelty (NOVELTY). decode() predicts a
+   relation when the best type beats None by none_margin, chosen on dev.
+
+Encoding the abstract once and scoring all pairs from that encoding keeps CPU serving to one forward
+pass per request, however many entity pairs the abstract has. The price is the 512-token limit:
+15.5% of train+dev and 24% of test abstracts are truncated, losing 1.4% and 1.8% of reachable gold
+relations (results/runs/encoder_dev_base_nk0.25_s21.json, encoder_test_base_nk0.25_s21.json).
+
+The label lists, the markers and mark() live in biored.features, which imports no torch so the
+serving image can use them. They are re-exported here because training and export scripts import
+them from this module.
 """
 from __future__ import annotations
 
@@ -23,6 +40,15 @@ from biored.features import (  # noqa: F401 (re-exported)
 
 
 def encode(doc, tok, eligible, allowed, typed=True, max_len=512, neg_keep=None, rng=None):
+    """Model inputs and labels for one document.
+
+    `eligible` is the set of entity types that get markers and `allowed` the entity-type pairs
+    that form candidates (both derived from train). Returns a dict with input_ids; ent_pos, the
+    token positions of each entity's opening markers; pairs, as index pairs into ent_pos; labels
+    (index into LABELS, 0 = None); novel (index into NOVELTY, -100 for None pairs, which the loss
+    ignores); and pair_ids, the entity ID pairs that decode() needs. For training, neg_keep and rng
+    keep each None pair with probability neg_keep; new negatives are drawn every epoch.
+    """
     text, opens = mark(doc, eligible, typed)
     enc = tok(text, truncation=True, max_length=max_len, return_offsets_mapping=True)
     start_to_tok = {s: i for i, (s, e) in enumerate(enc["offset_mapping"]) if e > s}
@@ -45,6 +71,9 @@ def encode(doc, tok, eligible, allowed, typed=True, max_len=512, neg_keep=None, 
 
 
 def collate(batch, pad_id):
+    """Pad encode() outputs into tensors. B documents, padded to the longest text (T tokens), the
+    most entities (E), the most markers per entity (M) and the most pairs (P). Padded pairs get
+    label -100, so the loss skips them; ent_mask marks the real marker positions."""
     B, T = len(batch), max(len(x["input_ids"]) for x in batch)
     E = max(1, max(len(x["ent_pos"]) for x in batch))
     M = max([1] + [len(p) for x in batch for p in x["ent_pos"]])
@@ -69,6 +98,12 @@ def collate(batch, pad_id):
 
 
 class DocRE(nn.Module):
+    """BiomedBERT encoder plus a pair classifier with a type head and a novelty head.
+
+    `vocab_size` is the tokenizer size after the marker tokens were added. forward() returns
+    type_logits [B, P, len(LABELS)] and novelty_logits [B, P, 2], one row per candidate pair.
+    """
+
     def __init__(self, name: str, vocab_size: int, dropout: float = 0.1):
         super().__init__()
         self.enc = AutoModel.from_pretrained(name)
@@ -83,6 +118,7 @@ class DocRE(nn.Module):
         B, E, M = ent_pos.shape
         h = H.size(-1)
         g = torch.gather(H, 1, ent_pos.reshape(B, E * M, 1).expand(-1, -1, h)).reshape(B, E, M, h)
+        # padding slots get -1e4, so they add (numerically) nothing to the logsumexp below
         g = g.float().masked_fill(~ent_mask.unsqueeze(-1), -1e4)
         ent = torch.logsumexp(g, dim=2)                                                       # [B,E,h]
         ea = torch.gather(ent, 1, pairs[..., :1].expand(-1, -1, h))
@@ -93,6 +129,9 @@ class DocRE(nn.Module):
 
 
 def loss_fn(type_logits, nov_logits, labels, novel, nov_weight=0.5):
+    """Type cross-entropy over all real pairs, plus nov_weight times novelty cross-entropy over
+    related pairs only. The novelty term is skipped when no pair in the batch is related, because
+    cross-entropy over targets that are all ignored (-100) is NaN."""
     loss = F.cross_entropy(type_logits.reshape(-1, len(LABELS)).float(), labels.reshape(-1))
     if (novel != -100).any():
         loss = loss + nov_weight * F.cross_entropy(nov_logits.reshape(-1, 2).float(), novel.reshape(-1))
@@ -100,7 +139,11 @@ def loss_fn(type_logits, nov_logits, labels, novel, nov_weight=0.5):
 
 
 def decode(type_logits, nov_logits, pair_ids, none_margin=0.0) -> list[Relation]:
-    """One document. Predict a relation when the best type beats None by none_margin (tuned on dev)."""
+    """One document. Predict a relation when the best type beats None by none_margin (tuned on dev).
+
+    Probabilities are a softmax over LABELS; the novelty label is the argmax of the novelty head.
+    serving/app.py applies the same rule in NumPy.
+    """
     probs, nov = type_logits.softmax(-1), nov_logits.argmax(-1)
     out = []
     for (a, b), p, n in zip(pair_ids, probs, nov):

@@ -28,6 +28,10 @@ def answer_relations(doc, eligible: set[str], order: str = "type") -> list:
     order="text": by where the pair first appears in the abstract: the earlier of the two
     entities' first mentions, then the later one, then the ID pair. Every relation's type is
     then its own decision instead of following from its block in the list.
+
+    Round 2 (EVAL.md) compared the two at the same budget (6 epochs, 378 optimizer steps). At
+    epoch 3, text order scored 0.432 dev pair+type F1 against 0.319 for type order, with similar
+    pair F1 (results/runs/qlora_dev_r2b_s13.json, qlora_dev_r2a_s13.json).
     """
     rels = [r for r in doc.relations
             if r.e1 != r.e2 and all(x in doc.entities and doc.entities[x].type in eligible for x in (r.e1, r.e2))]

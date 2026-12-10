@@ -59,6 +59,10 @@ with torch.no_grad():
                       "pairs": {0: "b", 1: "p"},
                       "type_logits": {0: "b", 1: "p"}, "novelty_logits": {0: "b", 1: "p"}},
         opset_version=17, dynamo=False)
+# Dynamic quantization: weights stored as int8, activations quantized at run time, no calibration
+# data. For seed 21 the file shrinks from 424.7 MB to 106.9 MB and dev pair+type F1 drops by 0.0014
+# (results/runs/onnx_check_encoder_dev_base_nk0.25_s21.json); on test the served int8 model is 0.005
+# below the same seed in fp32 (results/runs/test_scores.json).
 quantize_dynamic(str(out / "model.onnx"), str(out / "model.int8.onnx"), weight_type=QuantType.QInt8)
 tok.save_pretrained(out / "tokenizer")
 (out / "serving_config.json").write_text(json.dumps({

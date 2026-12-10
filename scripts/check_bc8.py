@@ -1,3 +1,9 @@
+"""Test-file counts for DATA_CARD.md: mention lines, unique mention spans, mentions per entity type,
+and mentions whose ID field holds ',', ';' or '|'. Reads
+data/raw/datasets/bioredirect/bioredirect_bc8_test.pubtator.
+
+Usage: python scripts/check_bc8.py
+"""
 from collections import Counter
 from pathlib import Path
 

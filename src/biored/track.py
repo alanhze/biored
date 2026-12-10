@@ -1,3 +1,6 @@
+"""Run records. Training, dev and test runs call log_run(), which writes results/runs/<name>.json
+(committed, with the git commit the run used) and logs the same params and metrics to MLflow
+(mlruns/ and mlflow.db, local and git-ignored)."""
 import json
 import os
 import subprocess
@@ -8,6 +11,7 @@ import mlflow
 
 
 def git_commit() -> str:
+    """Short hash of HEAD, or $BIORED_COMMIT where the code runs without a git checkout."""
     out = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
     )
